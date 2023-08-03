@@ -31,7 +31,8 @@
           <VideoPlayer v-if="media.type === 'video'" :videoSource="media.url" class="py-4 rounded-lg" />
         </template>
         <ImagePreview v-if="mainPost.mediaEntities?.filter(media => media.type === 'image')?.length" :source="mainPost.mediaEntities?.filter(media => media.type === 'image')?.map(e => e.url) ?? []" class="py-4 rounded-lg" :postId="mainPost.postId" />
-
+      
+          <ExternalEmbeds v-if="mainPost?.embeds?.length" :embeds="mainPost.embeds" />
       </div>
     </div>
     <span
@@ -60,6 +61,7 @@ import ImagePreview from "components/post/imagePreview.vue";
 import VerifiedIcon from "icons/src/verified.vue";
 import ClockIcon from "icons/src/clock.vue";
 import ComentsIcon from 'icons/src/comments.vue'
+import ExternalEmbeds from "components/post/post-external/external-embeds.vue"
 // import { getFarcasterYupThread } from "shared/src/utils/requests/farcaster";
 // import { ref } from "vue";
 // import { getComments } from 'shared/src/utils/requests/comments'
@@ -77,7 +79,8 @@ export default defineComponent({
     ImagePreview,
     VerifiedIcon,
     ClockIcon,
-    ComentsIcon
+    ComentsIcon,
+    ExternalEmbeds
   },
   props: {
     mainPost: {
