@@ -72,6 +72,9 @@
         <ExternalEmbeds v-if="mainPost?.embeds?.length" :embeds="mainPost.embeds" />
 
         <Frame v-for="frameUrl of mainPost?.frames ?? []" :url="frameUrl" :deps="deps" :castDep="castDep" />
+
+        <FarcasterQoutedPost v-if="mainPost?.qoutedPost" :mainPost="(localQoutedPost as PostBodyProcessed)" :postId="(localQoutedPost as PostBodyProcessed)?.postId"  :deps="deps" />
+
       </div>
     </div>
     <span
@@ -120,6 +123,8 @@ import type { IPostDeps } from "shared/src/types/post";
 import { useRouter } from "vue-router";
 import CrossIconGroup from "components/post-types/misc/crossicon-group.vue";
 import Frame from "components/post/frame.vue";
+import FarcasterQoutedPost from "components/post-types/inner/farcaster-qouted-post.vue";
+import { normalizePost } from "shared/src/utils/post";
 
 const API_BASE = import.meta.env.VITE_YUP_API_BASE as string;
 
@@ -136,7 +141,8 @@ export default defineComponent({
     ExternalEmbeds,
     LinkPreview,
     CrossIconGroup,
-    Frame
+    Frame,
+    FarcasterQoutedPost
   },
   props: {
     mainPost: {
@@ -168,6 +174,7 @@ export default defineComponent({
     const numComments = ref(0);
     const router = useRouter();
     const castDep = props.mainPost?.farcaster as unknown as { hash: string; fid: string };
+    const localQoutedPost = ref(props.mainPost?.qoutedPost ? normalizePost(props.mainPost?.qoutedPost) : null);
 
     const goToCreator = () => {
       if (props.mainPost.userAddress) {
@@ -193,7 +200,8 @@ export default defineComponent({
     return {
       numComments,
       goToCreator,
-      castDep
+      castDep,
+      localQoutedPost
     };
   },
 });
