@@ -89,8 +89,6 @@ export default defineComponent({
     const replyPost = ref(userObject) as Ref<PostBodyProcessed>;
 
     onMounted(() => {
-      console.log("props.post", props.post);
-
       postType.value = getPostType(props.post);
       mainPost.value.crossPostGroup = props.post?.crossPostGroup ?? {};
 
