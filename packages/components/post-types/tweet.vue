@@ -176,7 +176,7 @@
       </span>
     </div>
     <div v-else-if="tweetType === 'quoted' || tweetType === 'retweet'" class="p-2">
-      <div :class="`relative ${tweetType === 'quoted' ?? 'mb-6'}:''`">
+      <div :class="`relative ${tweetType === 'quoted' ? 'mb-6' : ''}`">
         <div class="flex p-2">
           <AvatarBtn
             :key="mainTweet.userAvatar"

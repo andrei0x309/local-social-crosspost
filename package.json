@@ -2,6 +2,7 @@
   "name": "yup-live-turbo",
   "version": "0.0.0",
   "private": true,
+  "packageManager": "bun@1.4.3",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -14,12 +15,15 @@
     "format": "prettier --write \"**/*.{ts,tsx,md}\""
   },
   "devDependencies": {
-    "turbo": "^1.11.3"
+    "turbo": "^1.13.4"
   },
   "engines": {
     "node": ">=16.0.0"
   },
   "dependencies": {
-    "wrangler": "^3.78.5"
+    "wrangler": "^3.114.17"
+  },
+  "patchedDependencies": {
+    "send-intent@7.0.0": "patches/send-intent@7.0.0.patch"
   }
 }

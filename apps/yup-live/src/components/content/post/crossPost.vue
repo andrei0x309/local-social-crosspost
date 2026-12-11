@@ -46,6 +46,10 @@
               <span class="ml-2">{{ platfrom }}</span>
             </o-checkbox>
           </div>
+          <p class="mb-3 text-xs text-stone-400">
+            Posts are sent directly from this device. Other provider adapters are not
+            available for local posting yet.
+          </p>
           <div class="relative mb-4">
             <Alert
               :key="postErrorKey"
@@ -384,6 +388,7 @@ import {
   searchChannel,
   sendThread,
 } from "shared/src/utils/requests/web3-posting";
+import { LOCAL_POSTING_PLATFORMS } from "shared/src/utils/requests/bsky";
 import DeleteIcon from "icons/src/delete.vue";
 import { getMaxCharCount } from "shared/src/utils/requests/crossPost";
 import AvatarBtn from "components/functional/avatarBtn.vue";
@@ -443,7 +448,9 @@ export default defineComponent({
     const isSendPost = ref(false);
     const store = useMainStore();
     const intialPlatforms = ref(store.openPostPlatforms ?? PLATFORMS);
-    const userPlatforms = ref(PLATFORMS.filter((p) => store.userData?.connected?.[p]));
+    const userPlatforms = ref(
+      LOCAL_POSTING_PLATFORMS.filter((p) => store.userData?.connected?.[p])
+    );
     const postPlatforms = ref(
       (intialPlatforms.value ?? PLATFORMS)
 
@@ -582,7 +589,9 @@ export default defineComponent({
         if (newVal) {
           localReplyTo.value = store.openPostModalReply;
           intialPlatforms.value = store.openPostPlatforms ?? PLATFORMS;
-          userPlatforms.value = PLATFORMS.filter((p) => store.userData?.connected?.[p]);
+          userPlatforms.value = LOCAL_POSTING_PLATFORMS.filter(
+            (p) => store.userData?.connected?.[p]
+          );
           postPlatforms.value = (intialPlatforms.value ?? PLATFORMS).filter((p) =>
             userPlatforms.value.includes(p)
           );
@@ -646,6 +655,10 @@ export default defineComponent({
     };
 
     const onVideoFileUpload = async (f: File | Event, index: number) => {
+      if (postPlatforms.value.some((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
+        showError("X and Bluesky video attachments are not supported yet; attach images only.", true);
+        return;
+      }
       const videoFile = (posts?.[index]?.videoFileInput?.files?.[0] ?? f) as File;
 
       if (!videoFile) {
@@ -826,6 +839,8 @@ export default defineComponent({
           stackAlertWarning(
             "This feature requires you to have at least 1000 YUP tokens."
           );
+        } else if (result?.error === "local-scheduling-unavailable") {
+          stackAlertWarning("Local scheduling is not available yet.");
         } else {
           stackAlertWarning("Something went wrong, please try again later.");
         }

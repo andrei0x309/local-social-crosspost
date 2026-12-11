@@ -1,10 +1,6 @@
 export type TPlatform = 'farcaster' | 'twitter' | 'lens' | 'bsky' | 'threads' | 'mastodon'
 
-export type TMedia = {
-    farcaster: string
-    twitter: string
-    lens: string
-}
+export type TMedia = Partial<Record<TPlatform, string | Blob>>
 
 export interface IReplyTo {
     twitter?: string

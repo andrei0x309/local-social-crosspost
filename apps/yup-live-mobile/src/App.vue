@@ -27,7 +27,6 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from "vue-router";
 import { useMainStore, openPostModal } from "@/store/main";
 import {
   IonApp,
@@ -37,40 +36,62 @@ import {
   IonPage,
   toastController,
   IonLoading,
-  modalController,
   useBackButton,
   useIonRouter,
 } from "@ionic/vue";
-import { ref, onBeforeMount, onBeforeUnmount, watch, defineAsyncComponent } from "vue";
+import { ref, onBeforeMount, onBeforeUnmount, watch } from "vue";
 import { storage } from "@/utils/storage";
 import { SendIntent } from "send-intent";
 import { arrowDownOutline, heartCircleOutline, addCircleOutline } from "ionicons/icons";
 import { isAndroid } from "@/utils/capacitor";
 import { fetchWAuth } from "shared/src/utils/auth";
 import { wait } from "shared/src/utils/time";
-import { getConnected, clearProfileBlocks } from "shared/src/utils/requests/accounts";
+import { clearProfileBlocks } from "shared/src/utils/requests/accounts";
+import { restoreLocalPostingConnections } from "shared/src/utils/requests/bsky";
 import { cleanBlockedPosts } from "shared/src/utils/post";
 import AlertStack from "components/functional/alertStack.vue";
-import { setAlertStack, useAlertStack, stackAlertSuccess } from "@/store/alert-store";
-import { getExpoPushTokenAndRegister } from "@/utils/expo-push-not-re";
+import { setAlertStack, useAlertStack } from "@/store/alert-store";
 // import { checkForUpdateAndNotify, getVersion } from "@/utils/update-version";
-import AnnounceModal from "@/views/AnnounceModal.vue";
-import { getPushSettings } from "@/utils/expo-push-not-re";
 // import { updateNotify } from "shared/src/utils/changeLog";
 import { App } from "@capacitor/app";
+import { completeTwitterOAuth } from "shared/src/utils/requests/twitter";
 
 // const CrossPost = defineAsyncComponent(() => import("@/views/CrossPostModal.vue"));
 
 const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
 const store = useMainStore();
-const router = useRouter();
 const toastState = ref(false);
 const toastMsg = ref("");
 const loading = ref(false);
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const promisePostResolved = ref((_a: unknown) => {});
 const ionRouter = useIonRouter();
+let twitterOAuthUrlListener: { remove: () => Promise<void> } | undefined;
+let handledTwitterOAuthUrl: string | undefined;
+
+const handleTwitterOAuthUrl = async (url: string) => {
+  if (handledTwitterOAuthUrl === url) return;
+  let callbackUrl: URL;
+  try {
+    callbackUrl = new URL(url);
+  } catch {
+    return;
+  }
+  if (
+    callbackUrl.protocol !== "yuplive:" ||
+    callbackUrl.hostname !== "oauth" ||
+    callbackUrl.pathname !== "/twitter"
+  ) return;
+  handledTwitterOAuthUrl = url;
+  try {
+    const username = await completeTwitterOAuth(url, store);
+    openToast(`Connected to X as @${username}.`);
+  } catch (error) {
+    console.error("X OAuth callback failed", error);
+    openToast(error instanceof Error ? error.message : "X authorization failed.");
+  }
+};
 
 store.$subscribe(async (newValue) => {
   if (newValue?.openPostModal === false) {
@@ -117,6 +138,7 @@ const executeVote = async (like: boolean, url: string) => {
 
 onBeforeUnmount(() => {
   loading.value = false;
+  void twitterOAuthUrlListener?.remove();
 });
 
 // store.$subscribe(async (newValue) => {
@@ -217,19 +239,16 @@ if (isAndroid()) {
     });
 }
 
-const openAnnounceModal = async ({}: {}) => {
-  const modal = await modalController.create({
-    component: AnnounceModal,
-    componentProps: {},
-  });
-  modal.present();
-  const { role } = await modal.onWillDismiss();
-  if (role === "confirm") return true;
-  return false;
-};
-
 onBeforeMount(async () => {
   loading.value = true;
+  if (isAndroid()) {
+    twitterOAuthUrlListener = await App.addListener("appUrlOpen", ({ url }) =>
+      handleTwitterOAuthUrl(url)
+    );
+    const launchUrl = await App.getLaunchUrl();
+    if (launchUrl?.url) await handleTwitterOAuthUrl(launchUrl.url);
+  }
+  restoreLocalPostingConnections(store);
   clearProfileBlocks();
   cleanBlockedPosts();
 
@@ -237,34 +256,20 @@ onBeforeMount(async () => {
     App.minimizeApp();
   });
 
-  openAnnounceModal({});
-
   if (!store.isLoggedIn) {
     const authInfo = storage.get("authInfo");
     const settings = storage.get("settings");
     const authInfoVal = await authInfo;
 
     if (authInfoVal) {
-      setTimeout(async () => {
-        getExpoPushTokenAndRegister({ store });
-      }, 2000);
       store.userData = JSON.parse(authInfoVal);
-      getConnected(store, store.userData.account, store.userData.address);
+      restoreLocalPostingConnections(store);
       store.isLoggedIn = true;
-      getPushSettings({ store }).then((res) => {
-        if (res) {
-          const pushNotifications = res.notificationSettings.enabledNotificationTypes;
-          store.pushNotifications = pushNotifications;
-        }
-      });
       settings.then((res) => {
         if (res) {
           store.settings = res;
         }
       });
-      if (router.currentRoute.value.path === "/" && store.isLoggedIn) {
-        await router?.replace("/tabs/feeds");
-      }
     }
   }
   loading.value = false;

@@ -1,5 +1,4 @@
 <template>
-  <component :is="headBar" v-if="headBar !== null" />
   <HeaderComp :noAccess="true" />
   <main class="content">
     <router-view :key="route.path" />
@@ -8,7 +7,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, shallowRef, ShallowRef } from "vue";
+import { defineComponent } from "vue";
 import HeaderComp from "@/components/theme/header.vue";
 import FooterCom from "@/components/theme/footer.vue";
 import { getThemeMode } from "./utils";
@@ -27,47 +26,8 @@ export default defineComponent({
       document.documentElement.setAttribute("class", getThemeMode());
     })();
     const route = useRoute();
-    const headBar = shallowRef(null) as ShallowRef<
-      | null
-      | Awaited<typeof import("@/components/content/desktop/head-bar.vue")>["default"]
-    >;
-
-    onMounted(async () => {
-      try {
-        if (((window as unknown) as { __TAURI__: boolean }).__TAURI__) {
-          headBar.value = (
-            await import("@/components/content/desktop/head-bar.vue")
-          ).default;
-          document.addEventListener("click", async function (event) {
-            const target = event.target as HTMLAnchorElement;
-            if (target.tagName === "A") {
-              event.preventDefault();
-              const local = [
-                "https://tauri.localhost",
-                "http://tauri.localhost",
-                "http://localhost",
-                "https://live.yup.io",
-                "https://yup-live.pages.dev",
-                "https://yup.info.gf",
-              ];
-              if (
-                target.href.startsWith("http") &&
-                !local.some((l) => target.href.startsWith(l))
-              ) {
-                const shell = await import("@tauri-apps/api/shell");
-                shell.open(target.href);
-              }
-            }
-          });
-        }
-      } catch (error) {
-        console.error("Failed to load head bar", error);
-      }
-    });
-
     return {
       route,
-      headBar,
     };
   },
 });

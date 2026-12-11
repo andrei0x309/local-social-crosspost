@@ -48,22 +48,6 @@
               <BtnSpinner v-if="isLoadingTwitter" class="inline mr-2" /> Connect to
               Twitter
             </button>
-            <o-checkbox v-model="twFollowersAsKeywords" class="p-2" :native-value="true">
-              <span class="ml-2"
-                >Insert my twitter followers into personal keywords.</span
-              >
-            </o-checkbox>
-            <button
-              v-if="!isTwitterCancel && isLoadingTwitter"
-              class="view-btn"
-              @click="
-                () => {
-                  isTwitterCancel = true;
-                }
-              "
-            >
-              Cancel Twitter Linking
-            </button>
           </template>
           <template v-else>
             <button
@@ -518,10 +502,9 @@
             <li>Credentials are required to connect to bsky</li>
             <li>Identifier is your email or blueSky handle</li>
             <li>
-              Password is either an app password(recommended) or your blue sky account
-              password, if you have 2-auth enabled you need to use an app password.
+              Use a Bluesky app password; your account password is not recommended.
             </li>
-            <li>Login session will be forwarded to YUP API</li>
+            <li>The app password is sent directly to Bluesky and is not saved. Session tokens stay in this browser.</li>
           </ul></small
         >
         <input
@@ -679,7 +662,6 @@ export default defineComponent({
     const isConnectedToTwitter = ref(store.userData.connected?.twitter ?? false);
     const isConnectedToBsky = ref(store.userData.connected?.bsky ?? false);
     const isLoadingTwitter = ref(false);
-    const isTwitterCancel = ref(false);
     const isDisconnectFromFarcaster = ref(false);
     const isDisconnectFromBlueSky = ref(false);
     const router = useRouter();
@@ -692,7 +674,6 @@ export default defineComponent({
     let farcasterConnectPromise: CancelablePromise | null = null;
     const feedPersonalization = ref(false);
     const disableLikeNativePropagation = ref(false);
-    const twFollowersAsKeywords = ref(false);
     const isAvatarLoading = ref(false);
     const isConnectedToLens = ref(store.userData.connected?.lens ?? false);
     const isConnectToLens = ref(false);
@@ -922,19 +903,13 @@ export default defineComponent({
         return;
       }
       isLoadingTwitter.value = true;
-      isTwitterCancel.value = false;
-      const connect = await linkTwitter(
-        store,
-        twFollowersAsKeywords.value,
-        true,
-        isTwitterCancel
-      );
+      const connect = await linkTwitter({
+        redirectUri:
+          import.meta.env.VITE_X_WEB_REDIRECT_URI ||
+          `${window.location.origin}/oauth/twitter/callback`,
+      });
       if (connect.error) {
-        stackAlertError("Error while connecting to twitter");
-      } else {
-        stackAlertSuccess("Connected to twitter successfully");
-        isConnectedToTwitter.value = true;
-        setConnected(store, "twitter", true);
+        stackAlertError(connect.msg);
       }
       isLoadingTwitter.value = false;
     };
@@ -946,12 +921,11 @@ export default defineComponent({
       isLoadingTwitter.value = true;
       const req = await unlinkTwitter(store);
       if (req.error) {
-        stackAlertError("Error while disconnecting from twitter");
+        stackAlertError(req.msg);
       } else {
-        stackAlertSuccess("Disconnected from twitter successfully");
-        isConnectedToTwitter.value = false;
-        setConnected(store, "twitter", false);
+        stackAlertSuccess(req.msg);
       }
+      isConnectedToTwitter.value = store.userData.connected?.twitter ?? false;
       isLoadingTwitter.value = false;
     };
 
@@ -1122,7 +1096,6 @@ export default defineComponent({
       isLoadingTwitter,
       twitterLink,
       twitterUnlink,
-      twFollowersAsKeywords,
       avatar,
       isAvatarLoading,
       uploadAvatar,
@@ -1144,7 +1117,6 @@ export default defineComponent({
       farcasterTimeRemaing,
       closeSettingsModal,
       doUploadAvatar,
-      isTwitterCancel,
       bskyIdent,
       bskyPass,
       doBskyConnect,

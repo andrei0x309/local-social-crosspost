@@ -1,12 +1,200 @@
-import type { IMainStore } from 'shared/src/types/store'
+import type { IMainStore } from '../../types/store'
+import type { TPlatform } from '../../types/web3-posting'
 import type { Ref } from 'vue'
-import { fetchWAuth } from '../auth'
 
-export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
-// export const API_BASE = import.meta.env.VITE_YUP_API_BASE.replace('api.yup.io', 'fstun.flashsoft.eu');
+export const BLUESKY_SERVICE_URL = 'https://bsky.social'
+const LOCAL_ACCOUNTS_KEY = 'yup-live.local-posting-accounts'
 
+export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'twitter']
 
-export const BLUESKY_SERVICE_URL = 'https://bsky.social';
+interface BlueskySession {
+    did: string
+    handle: string
+    accessJwt: string
+    refreshJwt: string
+}
+
+interface LocalPostingAccounts {
+    bsky?: BlueskySession
+}
+
+interface BlueskyBlob {
+    $type: 'blob'
+    ref: { $link: string }
+    mimeType: string
+    size: number
+}
+
+interface BlueskyPostRef {
+    uri: string
+    cid: string
+}
+
+class BlueskyApiError extends Error {
+    constructor(message: string, readonly status: number) {
+        super(message)
+    }
+}
+
+const readLocalAccounts = (): LocalPostingAccounts => {
+    const stored = localStorage.getItem(LOCAL_ACCOUNTS_KEY)
+    if (!stored) return {}
+    return JSON.parse(stored) as LocalPostingAccounts
+}
+
+const saveLocalAccounts = (accounts: LocalPostingAccounts) => {
+    if (Object.keys(accounts).length === 0) {
+        localStorage.removeItem(LOCAL_ACCOUNTS_KEY)
+        return
+    }
+    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts))
+}
+
+const readSession = () => {
+    const session = readLocalAccounts().bsky
+    if (!session?.accessJwt || !session.refreshJwt || !session.did) {
+        throw new Error('Connect a Bluesky account before posting.')
+    }
+    return session
+}
+
+const writeSession = (session: BlueskySession) => {
+    const accounts = readLocalAccounts()
+    accounts.bsky = session
+    saveLocalAccounts(accounts)
+}
+
+export const restoreLocalPostingConnections = (store: IMainStore) => {
+    try {
+        const accounts = readLocalAccounts() as LocalPostingAccounts & {
+            twitter?: { accessToken?: string; refreshToken?: string }
+        }
+        const connected = !!accounts.bsky
+        store.userData.connected = {
+            farcaster: false,
+            lens: false,
+            threads: false,
+            mastodon: false,
+            ...store.userData.connected,
+            bsky: connected,
+            twitter: !!accounts.twitter?.accessToken && !!accounts.twitter.refreshToken
+        }
+    } catch (error) {
+        console.error('Restore local posting accounts:', error)
+        if (store.userData.connected) store.userData.connected.bsky = false
+        if (store.userData.connected) store.userData.connected.twitter = false
+    }
+}
+
+const responseError = async (response: Response) => {
+    let message = `${response.status} ${response.statusText}`.trim()
+    try {
+        const body = await response.json() as { message?: string; error?: string }
+        message = body.message ?? body.error ?? message
+    } catch {
+        // Keep the HTTP status when the provider does not return JSON.
+    }
+    return new BlueskyApiError(message, response.status)
+}
+
+const refreshSession = async (session: BlueskySession) => {
+    const response = await fetch(`${BLUESKY_SERVICE_URL}/xrpc/com.atproto.server.refreshSession`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.refreshJwt}` }
+    })
+    if (!response.ok) throw await responseError(response)
+    const refreshed = await response.json() as BlueskySession
+    const nextSession = { ...session, ...refreshed }
+    writeSession(nextSession)
+    return nextSession
+}
+
+const authenticatedRequest = async (path: string, init: RequestInit = {}) => {
+    let session = readSession()
+    const send = (accessJwt: string) => {
+        const headers = new Headers(init.headers)
+        headers.set('Authorization', `Bearer ${accessJwt}`)
+        return fetch(`${BLUESKY_SERVICE_URL}/xrpc/${path}`, {
+            ...init,
+            headers
+        })
+    }
+
+    let response = await send(session.accessJwt)
+    if (response.status === 401) {
+        try {
+            session = await refreshSession(session)
+        } catch (error) {
+            if (error instanceof BlueskyApiError && [400, 401].includes(error.status)) {
+                const accounts = readLocalAccounts()
+                delete accounts.bsky
+                saveLocalAccounts(accounts)
+                throw new Error('Your Bluesky session expired. Reconnect your account and try again.')
+            }
+            throw new Error('Could not refresh your Bluesky session. Check your connection and try again.')
+        }
+        response = await send(session.accessJwt)
+    }
+    if (!response.ok) throw await responseError(response)
+    return response
+}
+
+export const submitBlueskyPost = async ({
+    content,
+    media = [],
+    reply
+}: {
+    content: string
+    media?: Array<{ bsky?: unknown }>
+    reply?: { root: BlueskyPostRef; parent: BlueskyPostRef }
+}): Promise<BlueskyPostRef> => {
+    const imageBlobs = media
+        .map((item) => item.bsky)
+        .filter((item): item is Blob => typeof Blob !== 'undefined' && item instanceof Blob)
+
+    if (imageBlobs.length > 4) throw new Error('Bluesky posts support up to four images.')
+    if (imageBlobs.some((image) => !image.type.startsWith('image/'))) {
+        throw new Error('Bluesky video attachments are not supported yet; attach images only.')
+    }
+
+    const uploadedImages: Array<{ alt: string; image: BlueskyBlob }> = []
+    for (const image of imageBlobs) {
+        const response = await authenticatedRequest('com.atproto.repo.uploadBlob', {
+            method: 'POST',
+            headers: { 'Content-Type': image.type || 'application/octet-stream' },
+            body: image
+        })
+        const body = await response.json() as { blob?: BlueskyBlob }
+        if (!body.blob) throw new Error('Bluesky did not return an uploaded image.')
+        uploadedImages.push({ alt: '', image: body.blob })
+    }
+
+    const record: Record<string, unknown> = {
+        $type: 'app.bsky.feed.post',
+        text: content,
+        createdAt: new Date().toISOString()
+    }
+    if (uploadedImages.length) {
+        record.embed = {
+            $type: 'app.bsky.embed.images',
+            images: uploadedImages
+        }
+    }
+    if (reply) record.reply = reply
+
+    const response = await authenticatedRequest('com.atproto.repo.createRecord', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            repo: readSession().did,
+            collection: 'app.bsky.feed.post',
+            record
+        })
+    })
+    const result = await response.json() as BlueskyPostRef
+    if (!result.uri || !result.cid) throw new Error('Bluesky did not return the created post.')
+    return result
+}
 
 export const disconnectBlueSky = async ({
     store,
@@ -24,27 +212,21 @@ export const disconnectBlueSky = async ({
 }) => {
     if (isDisconnectFromBlueSky.value) return
     isDisconnectFromBlueSky.value = true
-
-    const req = await fetchWAuth(store, `${API_BASE}/web3-auth`, {
-        method: 'DELETE',
-        body: JSON.stringify({
-            platforms: ['bsky']
-        })
-    })
-
-    if (!req.ok) {
-        stackAlertError('Could not disconnect from Bluesky')
-        isDisconnectFromBlueSky.value = false
-        return false
-    }
-
-    if (req.ok) {
-        isDisconnectFromBlueSky.value = false
-        isConnectedToBsky.value = false
+    try {
+        const accounts = readLocalAccounts()
+        delete accounts.bsky
+        saveLocalAccounts(accounts)
         if (store.userData.connected) store.userData.connected.bsky = false
-        stackAlertSuccess('Successfully disconnected from Bluesky')
+        isConnectedToBsky.value = false
+        stackAlertSuccess('Disconnected from Bluesky. Its session was removed from this device.')
+        return true
+    } catch (error) {
+        console.error('Disconnect Bluesky:', error)
+        stackAlertError('Could not remove the local Bluesky session.')
+        return false
+    } finally {
+        isDisconnectFromBlueSky.value = false
     }
-    return true
 }
 
 export const connectBlueSky = async ({
@@ -65,52 +247,34 @@ export const connectBlueSky = async ({
     apiBase?: string
     isConnectedToBsky: Ref<boolean>
     isConnectToBsky: Ref<boolean>
-        settingsModal: Ref<boolean>
-}
-
-) => {
+    settingsModal: Ref<boolean>
+}) => {
     if (isConnectToBsky.value) return
     isConnectToBsky.value = true
-    const req = await fetch(`${BLUESKY_SERVICE_URL}/xrpc/com.atproto.server.createSession`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json;charset=utf-8'
-        },
-        body: JSON.stringify({ identifier: bskyUser, password: bskyAppPassword })
-    })
-    if (!req.ok) {
-        isConnectToBsky.value = false
-        stackAlertError('Could not connect to Bluesky, invalid credentials')
-        return false
-    }
-    const bsky = await req.json()
+    try {
+        const response = await fetch(`${BLUESKY_SERVICE_URL}/xrpc/com.atproto.server.createSession`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json;charset=utf-8' },
+            body: JSON.stringify({ identifier: bskyUser, password: bskyAppPassword })
+        })
+        if (!response.ok) throw await responseError(response)
 
-    const data = {
-        auth: {
-            bsky: {
-                session: bsky,
-                credentials: {
-                    identity: bskyUser,
-                    appPass: bskyAppPassword
-                }
-            }
+        const session = await response.json() as BlueskySession
+        if (!session.did || !session.handle || !session.accessJwt || !session.refreshJwt) {
+            throw new Error('Bluesky returned an incomplete session.')
         }
-    }
 
-    const reqSave = await fetchWAuth(store, `${API_BASE}/web3-auth`, {
-        method: 'POST',
-        body: JSON.stringify(data)
-    })
-    if (!reqSave.ok) {
-        isConnectToBsky.value = false
-        stackAlertError('Could not connect to Bluesky, could not save session')
+        writeSession(session)
+        if (store.userData.connected) store.userData.connected.bsky = true
+        isConnectedToBsky.value = true
+        stackAlertSuccess(`Connected to Bluesky as @${session.handle}. Session tokens are stored locally (unencrypted); the app password is not saved.`)
+        settingsModal.value = false
+        return true
+    } catch (error) {
+        console.error('Connect Bluesky:', error)
+        stackAlertError(error instanceof Error ? `Could not connect to Bluesky: ${error.message}` : 'Could not connect to Bluesky.')
         return false
+    } finally {
+        isConnectToBsky.value = false
     }
-
-    if (store.userData.connected) store.userData.connected.bsky = true
-    isConnectToBsky.value = false
-    isConnectedToBsky.value = true
-    stackAlertSuccess('Connected to Bluesky')
-    settingsModal.value = false
-    return reqSave.ok
 }

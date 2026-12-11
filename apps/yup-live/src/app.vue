@@ -1,5 +1,4 @@
 <template>
-  <component :is="headBar" v-if="headBar !== null" />
   <HeaderComp />
   <main class="content">
     <router-view :key="route.path" />
@@ -7,35 +6,10 @@
   <FooterCom />
 
   <AlertStack :useAlertStack="useAlertStack" :setAlertStack="setAlertStack" />
-  <o-modal
-    v-model:active="aquiredModal"
-    contentClass="modal-body grid grid-cols-1 gap-4 content-center"
-    :canCancel="false"
-    @close="aquiredModal = true"
-  >
-    <h2 class="mt-2 p-4 text-[1.3rem]">Yup was acquired</h2>
-    <p class="p-1 mb-1 text-[1.15rem]">
-      Yup was acquired by <a style="color: #0077ff" href="thirdweb.com">thirdtweb</a>.
-    </p>
-    <p class="p-1 mb-1 text-[1.15rem]">
-      Yup services will be discontinued, and yup live will ceease to work as it relies on
-      yup services, open source repo of yup live will still be available on
-      <a style="color: #0077ff" href="https://github.com/andrei0x309/yup-live">github</a>.
-    </p>
-    <div class="flex">
-      <CustomButton
-        class="mx-auto"
-        :icon="refGoTo"
-        iconClass="transform -rotate-180"
-        text="Check Announcement"
-        @click="onAnnouncementClick"
-      />
-    </div>
-  </o-modal>
 </template>
 
 <script lang="ts">
-import { defineComponent, onBeforeMount, shallowRef, ShallowRef, ref } from "vue";
+import { defineComponent, onBeforeMount } from "vue";
 import HeaderComp from "@/components/theme/header.vue";
 import FooterCom from "@/components/theme/footer.vue";
 import { getThemeMode } from "./utils";
@@ -46,10 +20,9 @@ import { useRoute, useRouter } from "vue-router";
 import { useAlertStack, setAlertStack, stackAlertSuccess } from "@/store/alertStore";
 import AlertStack from "components/functional/alertStack.vue";
 import { getConnected } from "shared/src/utils/requests/accounts";
+import { restoreLocalPostingConnections } from "shared/src/utils/requests/bsky";
 // import { checkAccess, isOnLocalhost, isBot } from "shared/src/utils/get-access";
 import { updateNotify } from "shared/src/utils/changeLog";
-import GoToIcon from "icons/src/goTo.vue";
-import CustomButton from "components/functional/customButton.vue";
 
 // const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
@@ -59,30 +32,20 @@ export default defineComponent({
     HeaderComp,
     FooterCom,
     AlertStack,
-    CustomButton,
   },
   setup() {
     (function setTheme() {
       document.documentElement.setAttribute("class", getThemeMode());
     })();
     const mainStore = useMainStore();
-    const aquiredModal = ref(true);
     const collectionStore = useCollectionStore();
     const route = useRoute();
-    const headBar = shallowRef(null) as ShallowRef<
-      | null
-      | Awaited<typeof import("@/components/content/desktop/head-bar.vue")>["default"]
-    >;
     const router = useRouter();
-
-    const refGoTo = GoToIcon;
-
-    const onAnnouncementClick = () => {
-      window.open("https://blog.thirdweb.com/thirdweb-acquires-yup-io-2/", "_system");
-    };
 
     onBeforeMount(async () => {
       try {
+        restoreLocalPostingConnections(mainStore);
+        if (route.path === "/" || route.path === "/index.html") return;
         setTimeout(() => {
           updateNotify({
             stackAlertSuccess,
@@ -97,32 +60,6 @@ export default defineComponent({
         //     return;
         //   }
         // }
-        if (((window as unknown) as { __TAURI__: boolean }).__TAURI__) {
-          headBar.value = (
-            await import("@/components/content/desktop/head-bar.vue")
-          ).default;
-          document.addEventListener("click", async function (event) {
-            const target = event.target as HTMLAnchorElement;
-            if (target.tagName === "A") {
-              event.preventDefault();
-              const local = [
-                "https://tauri.localhost",
-                "http://tauri.localhost",
-                "http://localhost",
-                "https://live.yup.io",
-                "https://yup-live.pages.dev",
-                "https://yup.info.gf",
-              ];
-              if (
-                target.href.startsWith("http") &&
-                !local.some((l) => target.href.startsWith(l))
-              ) {
-                const shell = await import("@tauri-apps/api/shell");
-                shell.open(target.href);
-              }
-            }
-          });
-        }
         if (localStorage.getItem("address")) {
           mainStore.userData.address = localStorage.getItem("address") as string;
           mainStore.userData.account = localStorage.getItem("account") || "";
@@ -130,7 +67,9 @@ export default defineComponent({
           mainStore.userData.avatar = localStorage.getItem("avatar") || "";
           mainStore.userData.weight = Number(localStorage.getItem("weight")) || 1;
           mainStore.userData.authToken = localStorage.getItem("authToken") || "";
-          getConnected(mainStore, mainStore.userData.account, mainStore.userData.address);
+          getConnected(mainStore, mainStore.userData.account, mainStore.userData.address)
+            .then(() => restoreLocalPostingConnections(mainStore))
+            .catch((error) => console.error("Failed to load connected accounts", error));
           mainStore.isLoggedIn = true;
           if (mainStore.settings) {
             mainStore.settings.disableNativeLikes =
@@ -148,12 +87,8 @@ export default defineComponent({
 
     return {
       route,
-      headBar,
       useAlertStack,
       setAlertStack,
-      refGoTo,
-      onAnnouncementClick,
-      aquiredModal,
     };
   },
 });

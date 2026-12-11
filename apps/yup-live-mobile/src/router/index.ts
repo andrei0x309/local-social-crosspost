@@ -1,12 +1,12 @@
 import { createRouter as createIonicRouter, createWebHistory } from '@ionic/vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import ConnectPage from '@/views/ConnectPage.vue'
+import LocalPostingPage from '@/views/LocalPostingPage.vue'
 import BottomNavigation from '@/components/template/bottom-navigation.vue'
 
 const routes = [
   {
     path: '/',
-    component: ConnectPage
+    component: LocalPostingPage
   },
   {
     path: '/post/',

@@ -1,25 +1,61 @@
 # Yup - Live Turborepo
 
-> Yup was acquired by thirdtweb around 11 FEB 2025. There are no plans to continue development on this project, depolyments will stop working. Repo will stay open for historical purposes.
+> Yup's original backend was discontinued after the 2025 acquisition. This repository is being repurposed as a local-first cross-posting app while retaining the Yup Live branding for now.
 
-A monorepo build with turborepo for yup live, open source client apps for yup backend.
-Yup gets data from EVM blockchains, arewaeve and farcaster and aggregates it into a single data source.
+A Turborepo monorepo containing the Yup Live web and Android apps, shared components,
+and shared utilities. Legacy feed and profile screens remain during the migration.
 
 ## Deployments and Binaries
 
 - [Yup live webapp](https://live.yup.io/)
 - [Yup live mobile PlayStore](https://play.google.com/store/apps/details?id=live.yup)
-- [Yup live Desktop Linux|MAC|Windows](https://github.com/andrei0x309/yup-live/releases)
 - [Yup live Browser Extension Repo](https://github.com/andrei0x309/yup-live-chrome-extension)
 
 ## Structure
 
 - `apps/yup-live` -  Vite Vue3 SSG WebApp YUP-Live
 - `apps/yup-live-mobile` - Ionic Vue3 YUP-Live Mobile application
-- `apps/yup-live-desktop` - Tauri YUP-Live Desktop application
 - `packages/shared` - TS types/utils and other shared code
 - `packages/components` - shared components
 - `packages/icons` - shared icon components
+
+## Development
+
+This repository uses Bun for workspace installs and scripts. Install Bun, then run
+`bun install` from the repository root. Start the web app with `bun run dev`, or build
+with `bun run build` (web) and `bun run build:all` (all workspaces). For Android,
+build a debug APK from `apps/yup-live-mobile` with:
+
+```powershell
+bun run build
+bunx cap sync android
+cd android
+.\gradlew.bat assembleDebug
+```
+
+The APK is written to
+`apps/yup-live-mobile/android/app/build/outputs/apk/debug/app-debug.apk`. The Android
+project compiles and targets API 37 and requires Android SDK 37 and Java 21.
+
+The `CI` helper is a separate Bun project; run `bun install` from `CI` when changing it.
+
+## Local cross-posting
+
+Bluesky text and image posts use the Bluesky API directly. The app password is used only
+to create a session and is not saved; refreshable session tokens are stored in the
+browser or Android app's local storage (not encrypted).
+
+X posting uses OAuth 2.0 Authorization Code with PKCE and a public client ID; no client
+secret belongs in either app. Configure `VITE_X_CLIENT_ID`, the app-specific redirect
+URI, and register `https://live.yup.io/oauth/twitter/callback` and
+`yuplive://oauth/twitter` in the X developer app. The OAuth scopes needed for current
+posting are `tweet.read`, `tweet.write`, `users.read`, `media.write`, and `offline.access`.
+The app's Cloudflare Worker exposes only allowlisted X token, profile, media-upload,
+revoke, and post endpoints to work around X API CORS; it does not persist tokens.
+
+Refresh tokens for both providers are kept in local browser/WebView storage (not
+encrypted). Farcaster and Lens posting adapters are not yet migrated from the
+discontinued Yup API.
 
 ## DEMOS
 

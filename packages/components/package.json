@@ -15,9 +15,9 @@
   },
   "dependencies": {
     "icons": "*",
-    "marked": "^4.2.12"
+    "marked": "^4.3.0"
   },
   "devDependencies": {
-    "@types/marked": "^4.0.8"
+    "@types/marked": "^4.3.2"
   }
 }

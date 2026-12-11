@@ -5,13 +5,19 @@ config.setConfig({ API_BASE, POLY_RPC })
 
 import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from '@/pages/home.vue'
+import CrossPostHome from '@/pages/crosspost-home.vue'
 
 const routes = [
   {
     path: '/',
+    name: 'CrossPostHome',
+    component: CrossPostHome,
+    alias: ['/index.html']
+  },
+  {
+    path: '/legacy-home',
     name: 'HomePage',
     component: HomePage,
-    alias: ['/', '/index.html']
   },
   {
     path: '/page/:pageNo',
@@ -92,6 +98,11 @@ const routes = [
     path: '/change-log',
     name: 'ChangeLog',
     component: () => import('@/pages/changeLog.vue')
+  },
+  {
+    path: '/oauth/twitter/callback',
+    name: 'TwitterOAuthCallback',
+    component: () => import('@/pages/twitter-oauth-callback.vue')
   },
   {
     path: '/search',

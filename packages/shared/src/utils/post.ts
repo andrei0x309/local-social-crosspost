@@ -254,15 +254,13 @@ export const normalizePost = (fullPost: IPost): PostBodyProcessed => {
     postBuilder.postId = fullPost?._id?.postid ?? fullPost?.id
     const emebeds = parseEmbeds(fullPost?.web3Preview?.content ?? fullPost?.previewData?.description ?? '')
 
-    postBuilder.linkPreviews = fullPost?.web3Preview?.linkPreview?.map(
-        (e) =>
-            (({
-                title: e.title ?? '',
-                img: e.img ?? '',
-                url: e.url ?? e.originalUrl ?? '',
-                description: e?.description ?? ''
-            })
-            ) ?? []) as linkPreviewTypeEx[]
+    postBuilder.linkPreviews = fullPost?.web3Preview?.linkPreview?.map((e) => ({
+        title: e.title ?? '',
+        img: e.img ?? '',
+        url: e.url ?? e.originalUrl ?? '',
+        originalUrl: e.originalUrl ?? e.url ?? '',
+        description: e?.description ?? ''
+    })) ?? []
 
     postBuilder.linkPreviews = (postBuilder.linkPreviews ?? []).filter((e) => !emebeds.embeds.some((el) => el.url === e.url))
     const parseTheMedia = parseMedia(fullPost?.web3Preview?.attachments ?? [], postBuilder.linkPreviews ?? [], emebeds.embeds, postTag)
