@@ -4,7 +4,7 @@
       <ion-header>
         <ion-toolbar>
           <ion-title>Post</ion-title>
-          <ion-buttons v-if="modalContent !== 'scheduling'" slot="end">
+          <ion-buttons slot="end">
             <ion-button @click="sendClose">Cancel</ion-button>
             <button
               :disabled="isSendPost"
@@ -22,7 +22,7 @@
             <div
               class="glassCard rounded-lg p-4 flex flex-col md:ml-auto w-full mt-4 relative shadow-md"
             >
-              <div v-show="modalContent == 'posting'">
+              <div>
                 <div v-if="intialPlatforms?.length > 1" class="block my-4">
                   <ion-checkbox
                     v-for="platfrom of userPlatforms"
@@ -53,11 +53,6 @@
                   />
                 </div>
                 <div v-for="(post, index) in posts" :key="index">
-                  <AvatarBtn
-                    :useMainStore="useMainStore"
-                    class="mr-2"
-                    style="width: 2.3rem; height: 2.3rem; margin: auto"
-                  />
                   <label
                     :for="`post${index}`"
                     class="leading-7 text-sm text-gray-600 dark:text-gray-300"
@@ -73,22 +68,9 @@
                   (e: any) => {
                     post.postContent = e?.target?.textContent;
                     postContentCharCount[index] = post.postContent.length;
-                    checkForMentions(post.postContent, index);
                   }
                 "
                   ></pre>
-                  <MentionList
-                    v-if="mentionsOpen"
-                    style="padding: 0"
-                    :mentions="mentions"
-                    :positionCoords="mentionsCoords"
-                    :loading="false"
-                    @mention-selected="
-                  (mention: any) => {
-                    insertMention(mention, index);
-                  }
-                "
-                  />
 
                   <small
                     >Character limit: {{ postContentCharCount[index] }} /
@@ -109,23 +91,6 @@
                       </button>
                     </div>
                   </div>
-                  <div v-if="post.videos.length" class="flex">
-                    <div
-                      v-for="video of post.videos"
-                      :key="video.id"
-                      class="flex flex-col items-center"
-                    >
-                      <video class="max-w-20 max-h-20 mx-2" controls>
-                        <source :src="video.source" :type="video.type" />
-                      </video>
-                      <button
-                        class="bg-rose-700 border-0 p-1 mx-auto my-2 focus:outline-none hover:bg-rose-900 rounded text-[0.8rem]"
-                        @click="deleteVideo(video.id, index)"
-                      >
-                        <DeleteIcon class="inline w-6" />
-                      </button>
-                    </div>
-                  </div>
                   <input
                     :ref="e => {
               if (e && posts[index]) {
@@ -137,20 +102,9 @@
                     accept="image/*"
                     @change="(f) => onFileUpload(f, index)"
                   />
-                  <input
-                    :ref="e => {
-              if (e && posts[index]) {
-                posts[index].videoFileInput = e as HTMLInputElement;
-              }
-            }"
-                    type="file"
-                    style="display: none"
-                    accept="video/*"
-                    @change="(f) => onVideoFileUpload(f, index)"
-                  />
-                  <div class="flex justify-between">
+                  <div>
                     <button
-                      class="w-1/2 mr-1 bg-stone-600 mb-2 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
+                      class="w-full bg-stone-600 mb-2 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
                       :disabled="isFileUploading || isSendPost"
                       @click="triggerFileInput(index)"
                     >
@@ -159,17 +113,6 @@
                         class="inline w-4"
                       /><ImageUploadIcon class="inline w-4" />
                       Add Image
-                    </button>
-                    <button
-                      class="w-1/2 ml-1 bg-stone-600 mb-2 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
-                      :disabled="isVideoUploading || isSendPost"
-                      @click="triggerVideoFileInput(index)"
-                    >
-                      <BtnSpinner
-                        v-if="isVideoUploading"
-                        class="inline mr-2 w-4"
-                      /><VideoUploadIcon class="inline mr-2 w-4" />
-                      Add Video
                     </button>
                   </div>
                 </div>
@@ -201,164 +144,16 @@
                     }}
                   </button>
                 </div>
-                <div class="flex justify-between mb-2">
-                  <button
-                    v-show="!localReplyTo && showFcChannel"
-                    class="w-1/2 mr-1 bg-stone-600 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
-                    @click="
-                      () => {
-                        if (farcasterChannel) {
-                          farcasterChannel = undefined;
-                        } else {
-                          modalContent = 'selectFatscasterChannel';
-                        }
-                      }
-                    "
-                  >
-                    <img
-                      v-if="farcasterChannel && intialPlatforms?.length > 1"
-                      :src="
-                        typeof farcasterChannel === 'object'
-                          ? farcasterChannel.image_url
-                          : undefined
-                      "
-                      class="w-4 inline"
-                    />
-                    <ProfileFarcasterIcon v-else class="w-4 inline" />
-                    {{
-                      farcasterChannel
-                        ? "Remove farcaster channel"
-                        : "Add farcaster channel"
-                    }}
-                  </button>
-                </div>
-                <div class="flex justify-between mb-2">
-                  <button
-                    v-if="intialPlatforms?.length > 1"
-                    :disabled="isSendPost"
-                    class="w-1/2 mr-1 bg-stone-600 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
-                    @click="modalContent = 'scheduling'"
-                  >
-                    <BtnSpinner v-if="isSendPost" class="inline w-4 mr-1" /><ClockIcon
-                      class="w-4 inline mr-1"
-                    />Schedule
-                  </button>
-                  <button
-                    :disabled="isSendPost"
-                    class="w-1/2 ml-1 bg-stone-600 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
-                    @click="doSendPost"
-                  >
-                    <BtnSpinner v-if="isSendPost" class="w-4 inline mr-1" /><SendIcon
-                      class="w-4 inline mr-1"
-                    />Send
-                  </button>
-                </div>
+                <button
+                  :disabled="isSendPost || isFileUploading"
+                  class="w-full bg-stone-600 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem] mb-2"
+                  @click="doSendPost"
+                >
+                  <BtnSpinner v-if="isSendPost" class="w-4 inline mr-1" /><SendIcon
+                    class="w-4 inline mr-1"
+                  />Send
+                </button>
               </div>
-              <template v-if="modalContent == 'scheduling'">
-                <h2 class="text-lg mb-1 font-medium title-font">Schedule Post</h2>
-                <p>
-                  <DateIcon /> Maximum allowed date:
-                  <b
-                    >{{ new Date(maximumDate).toLocaleDateString() }} -
-                    {{ new Date(maximumDate).toLocaleTimeString() }}</b
-                  >
-                </p>
-                <p>
-                  <DateIcon /> Minimum allowed date:
-                  <b
-                    >{{ new Date(minimumDate).toLocaleDateString() }} -
-                    {{ new Date(minimumDate).toLocaleTimeString() }}</b
-                  >
-                </p>
-                <section class="m-4 flex justify-center">
-                  <ion-datetime
-                    @ionChange="changeDate"
-                    :min="minimumDate.toISOString()"
-                    :max="maximumDate.toISOString()"
-                    :value="dateTime.toISOString()"
-                    display-format="MMM DD, YYYY HH:mm"
-                    picker-format="MMM DD, YYYY HH:mm"
-                  />
-                </section>
-                <div class="flex justify-between">
-                  <button
-                    :disabled="isSheduling"
-                    class="w-1/2 mr-1 bg-stone-600 border-0 py-2 px-2 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
-                    @click="modalContent = 'posting'"
-                  >
-                    <BtnSpinner v-if="isSheduling" class="inline mr-2" /><GoToIcon
-                      class="w-3 inline mr-2 rotate-180"
-                    />Cancel
-                  </button>
-                  <button
-                    :disabled="isSheduling"
-                    class="w-1/2 ml-1 bg-stone-600 border-0 py-2 px-6 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
-                    @click="doSchedulePost"
-                  >
-                    <BtnSpinner v-if="isSheduling" class="inline mr-2" /><ClockIcon
-                      class="w-3 inline mr-2"
-                    />Schedule
-                  </button>
-                </div>
-              </template>
-              <template v-else-if="modalContent == 'selectFatscasterChannel'">
-                <div class="add-channel">
-                  <h2 class="text-lg mb-1 font-medium title-font">
-                    Select Farcaster Channel
-                  </h2>
-                  <p>Search</p>
-                  <div class="flex justify-between">
-                    <button
-                      class="bg-stone-600 border-0 py-0 px-6 focus:outline-none hover:bg-stone-700 rounded text-lg h-[2.9rem] w-[2.9rem] mx-2"
-                      @click="modalContent = 'posting'"
-                    >
-                      <span class="inline-block -ml-[0.3rem]">x</span>
-                    </button>
-                    <input
-                      id="farcasterChannelSearch"
-                      type="text"
-                      placeholder="channel name"
-                      class="mb-4 rounded p-2 text-[#e0e0e0] bg-stone-800 border-purple-800 border-2 w-full"
-                      @input="(e) => {
-                searchChannels((e?.target as any)?.value)
-            }"
-                    />
-                  </div>
-
-                  <div
-                    v-if="
-                      channels?.length === 0 &&
-                      searchChannelTerm !== '' &&
-                      !isChannelSearching
-                    "
-                  >
-                    <p>No channels found</p>
-                  </div>
-                  <ion-list v-else class="flex flex-col">
-                    <ion-item
-                      v-for="channel of channels"
-                      :key="channel.id"
-                      :native-value="channel.id"
-                      @click="farcasterChannel = channel.id"
-                      class="my-2"
-                    >
-                      <div class="flex flex-wrap-reverse w-full">
-                        <div class="w-max-[28%]">
-                          <img
-                            class="w-8 h-8 inline rounded-lg mx-4 my-1"
-                            :src="channel.image_url"
-                          />
-                        </div>
-                        <div class="flex flex-col text-left w-[65%]">
-                          <p>Name: {{ channel.name }}</p>
-                          <p class="text-[0.8rem] opacity-70">Id: {{ channel.id }}</p>
-                          <p class="text-xs">{{ channel.description }}</p>
-                        </div>
-                      </div>
-                    </ion-item>
-                  </ion-list>
-                </div>
-              </template>
             </div>
           </div>
         </section>
@@ -368,33 +163,25 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, PropType, ref, reactive, watch, Ref } from "vue";
+import { defineComponent, ref, reactive, watch } from "vue";
 
 import BtnSpinner from "icons/src/btnSpinner.vue";
 import Alert from "components/functional/alert.vue";
 import { useMainStore } from "@/store/main";
 import { stackAlertSuccess, stackAlertWarning } from "@/store/alert-store";
-import ReplyIcon from "icons/src/reply.vue";
 import type {
   TPlatform,
   IReplyTo,
-  TChannel,
-  ISendPostData,
 } from "shared/src/types/web3-posting";
 import ImageUploadIcon from "icons/src/imageUpload.vue";
-import VideoUploadIcon from "icons/src/videoUpload.vue";
 import {
   mediaUpload,
   sendPost,
   PLATFORMS,
-  schedulePost,
-  makeSendData,
-  searchChannel,
   sendThread,
 } from "shared/src/utils/requests/web3-posting";
 import { LOCAL_POSTING_PLATFORMS } from "shared/src/utils/requests/bsky";
 import DeleteIcon from "icons/src/delete.vue";
-import AvatarBtn from "components/functional/avatarBtn.vue";
 import {
   IonModal,
   IonContent,
@@ -404,31 +191,19 @@ import {
   IonButtons,
   IonButton,
   IonCheckbox,
-  IonDatetime,
-  IonItem,
-  IonList,
 } from "@ionic/vue";
 import { getMaxCharCount } from "shared/src/utils/requests/crossPost";
-import DateIcon from "icons/src/date.vue";
-import GoToIcon from "icons/src/goTo.vue";
-import ClockIcon from "icons/src/clock.vue";
 import SendIcon from "icons/src/send.vue";
-import { wait } from "shared/src";
-import ProfileFarcasterIcon from "icons/src/profileFarcaster.vue";
+import { wait } from "shared/src/utils/time";
 import AddIcon from "icons/src/add.vue";
 import SubstractIcon from "icons/src/substract.vue";
-import MentionList from "components/post/mention.vue";
-import { searchWeb3ProfileByHandle } from "shared/src/utils/requests/web3Profiles";
-import { IWeb3Profile } from "shared/src/types/web3Profile";
 
 export default defineComponent({
   name: "CrossPost",
   components: {
     BtnSpinner,
     Alert,
-    ReplyIcon,
     ImageUploadIcon,
-    VideoUploadIcon,
     DeleteIcon,
     IonModal,
     IonContent,
@@ -438,18 +213,9 @@ export default defineComponent({
     IonButtons,
     IonButton,
     IonCheckbox,
-    AvatarBtn,
-    DateIcon,
-    GoToIcon,
-    ClockIcon,
     SendIcon,
-    IonDatetime,
-    ProfileFarcasterIcon,
-    IonItem,
-    IonList,
     AddIcon,
     SubstractIcon,
-    MentionList,
   },
   props: {
     crossPost: {
@@ -486,8 +252,6 @@ export default defineComponent({
     const localReplyTo = ref(store.openPostModalReply);
     const isFileUploading = ref(false);
 
-    const isVideoUploading = ref(false);
-
     const posts = reactive([
       {
         images: [] as {
@@ -498,16 +262,7 @@ export default defineComponent({
           img: string;
           id: string;
         }[],
-        videos: [] as {
-          twiter: string;
-          farcaster: string;
-          lens: string;
-          source: string;
-          id: string;
-          type: string;
-        }[],
         fileInput: null as HTMLInputElement | null,
-        videoFileInput: null as HTMLInputElement | null,
         postContent: "",
       },
     ]);
@@ -515,21 +270,6 @@ export default defineComponent({
     const postContentCharCount = reactive(posts.map((p) => p.postContent.length));
 
     const maxCharCount = ref(getMaxCharCount(postPlatforms.value));
-    const modalContent = ref("posting");
-    const maximumDate = new Date(Date.now() + 1000 * 3570 * 24 * 21);
-    const minimumDate = new Date(Date.now() + 1000 * 60 * 2);
-    const isSheduling = ref(false);
-    const dateTime = ref(new Date(Date.now() + 1000 * 60 * 5));
-    const channels = ref([]) as Ref<TChannel[]>;
-    const farcasterChannel = ref(undefined) as Ref<TChannel | undefined | string>;
-    const isChannelSearching = ref(false);
-    const showFcChannel = ref(!!postPlatforms?.value?.includes("farcaster"));
-    let searchString = "";
-    const mentionsOpen = ref(false);
-    const mentionsCoords = ref({ x: 0, y: 0 });
-    const mentions = ref([]) as Ref<IWeb3Profile[]>;
-    const searchChannelTerm = ref("");
-
     const addToThread = () => {
       if (posts.length > 30) {
         stackAlertWarning("This thread is too long, please limit it to 30 posts");
@@ -539,8 +279,6 @@ export default defineComponent({
         images: [],
         fileInput: null,
         postContent: "",
-        videos: [],
-        videoFileInput: null,
       });
       postContentCharCount.push(0);
     };
@@ -552,38 +290,10 @@ export default defineComponent({
       }
     };
 
-    const searchChannels = async (value: string) => {
-      searchString = value;
-      if (!value) return;
-      if (isChannelSearching.value) return;
-      await wait(300);
-      if (isChannelSearching.value) return;
-      isChannelSearching.value = true;
-      let result: TChannel[];
-      searchChannelTerm.value = "";
-      do {
-        searchChannelTerm.value = searchString;
-        result = await searchChannel(searchString);
-      } while (searchChannelTerm.value !== searchString);
-      channels.value = result;
-      isChannelSearching.value = false;
-    };
-
     watch(
       () => postPlatforms.value,
       (newVal) => {
         maxCharCount.value = getMaxCharCount(newVal);
-        showFcChannel.value = !!newVal?.includes("farcaster");
-      }
-    );
-
-    watch(
-      () => farcasterChannel.value,
-      (newVal) => {
-        if (newVal !== undefined && newVal !== "" && !(newVal as TChannel)?.id) {
-          farcasterChannel.value = channels.value.find((c) => c.id === newVal);
-          modalContent.value = "posting";
-        }
       }
     );
 
@@ -591,7 +301,6 @@ export default defineComponent({
       localReplyTo.value = null;
       posts.forEach((p) => {
         p.images = [];
-        p.videos = [];
         p.postContent = "";
       });
       store.openPostModalReply = null;
@@ -679,12 +388,6 @@ export default defineComponent({
       }
     };
 
-    const triggerVideoFileInput = (index: number) => {
-      if (posts?.[index]?.videoFileInput) {
-        posts?.[index]?.videoFileInput?.click();
-      }
-    };
-
     const onFileUpload = async (f: File | Event, index: number) => {
       const imageFile = (posts?.[index]?.fileInput?.files?.[0] ?? f) as File;
       if (!imageFile) return;
@@ -718,57 +421,6 @@ export default defineComponent({
       isFileUploading.value = false;
     };
 
-    const onVideoFileUpload = async (f: File | Event, index: number) => {
-      if (postPlatforms.value.some((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
-        showError("X and Bluesky video attachments are not supported yet; attach images only.", true);
-        return;
-      }
-      const videoFile = (posts?.[index]?.videoFileInput?.files?.[0] ?? f) as File;
-
-      if (!videoFile) {
-        isVideoUploading.value = false;
-        return;
-      }
-      isVideoUploading.value = true;
-
-      const upload = (await mediaUpload(store, postPlatforms.value, videoFile)) as any;
-      if (upload?.errors) {
-        const platforms = [] as TPlatform[];
-        let errorString = "";
-        for (const error of upload.errors) {
-          platforms.push(error.platform);
-          errorString += `${error.platform}: ${error.message}\n`;
-        }
-        postPlatforms.value = postPlatforms.value.filter((p) => !platforms.includes(p));
-
-        showError(
-          `Error uploading video to ${platforms.join(
-            ", "
-          )}, platforms removed from post: ${errorString}`,
-          true
-        );
-        if (Object.keys(upload.results).length) {
-          upload.results.source = URL.createObjectURL(videoFile);
-          upload.results.type = videoFile.type;
-          upload.results.id = Math.random().toString(36).substring(7);
-          posts[index].videos.push(upload.results);
-        }
-      } else if (upload.ok === false) {
-        showError("Error uploading video, due to unknown error", true);
-        postPlatforms.value = [];
-      } else {
-        upload.source = URL.createObjectURL(videoFile);
-        upload.type = videoFile.type;
-        upload.id = Math.random().toString(36).substring(7);
-        posts[index].videos.push(upload);
-      }
-      isVideoUploading.value = false;
-    };
-
-    const deleteVideo = (id: string, index: number) => {
-      posts[index].videos = posts?.[index]?.videos.filter((video) => video.id !== id);
-    };
-
     const showError = (msg: string, warn?: boolean) => {
       postErrorType.value = warn ? "warning" : "error";
       postError.value = msg;
@@ -790,11 +442,6 @@ export default defineComponent({
       if (localReplyTo.value) {
         replyTo = localReplyTo.value;
       }
-      if ((farcasterChannel.value as TChannel)?.parent_url) {
-        replyTo = {
-          farcaster: (farcasterChannel.value as TChannel).parent_url,
-        };
-      }
       let result;
       if (posts.length > 1) {
         result = await sendThread({
@@ -802,7 +449,7 @@ export default defineComponent({
           posts: posts.map((p) => {
             return {
               postContent: p.postContent,
-              media: [...(p.images ?? []), ...(p.videos ?? [])],
+              media: p.images ?? [],
               maxCharCount: maxCharCount.value,
               postPlatforms: postPlatforms.value,
             };
@@ -814,7 +461,7 @@ export default defineComponent({
           stackAlertWarning,
         });
       } else {
-        const media = [...(posts?.[0]?.images ?? []), ...(posts?.[0]?.videos ?? [])];
+        const media = posts?.[0]?.images ?? [];
 
         result = await sendPost({
           store,
@@ -839,87 +486,6 @@ export default defineComponent({
       }
     };
 
-    const doSchedulePost = async () => {
-      if (isSheduling.value) return;
-      isSheduling.value = true;
-      let replyTo: IReplyTo | undefined = undefined;
-      if (localReplyTo.value) {
-        replyTo = localReplyTo.value;
-      }
-      if ((farcasterChannel.value as TChannel)?.parent_url) {
-        replyTo = {
-          farcaster: (farcasterChannel.value as TChannel).parent_url,
-        };
-      }
-
-      let sendData:
-        | ISendPostData
-        | {
-            posts: (ISendPostData | undefined)[];
-            platforms: TPlatform[];
-            time: number;
-            replyTo?: IReplyTo;
-          }
-        | undefined = undefined;
-      if (posts.length > 1) {
-        sendData = {
-          posts:
-            posts.map((p) => {
-              return makeSendData({
-                postContent: p.postContent,
-                maxCharCount: maxCharCount.value,
-                media: [...(p.images ?? []), ...(p.videos ?? [])],
-              });
-            }) ?? [],
-          platforms: postPlatforms.value,
-          time: dateTime.value.getTime(),
-          replyTo,
-        };
-      } else {
-        const media = [...(posts?.[0]?.images ?? []), ...(posts?.[0]?.videos ?? [])];
-        sendData = makeSendData({
-          postContent: posts?.[0]?.postContent,
-          postPlatforms: postPlatforms.value,
-          maxCharCount: maxCharCount.value,
-          media,
-          replyTo,
-          showError,
-          time: dateTime.value,
-        });
-      }
-
-      if (!sendData) {
-        isSheduling.value = false;
-        return;
-      }
-
-      const result = await schedulePost({
-        store,
-        sendData,
-        isThread: posts.length > 1,
-      });
-      if (result?.ok) {
-        ctx.emit("success");
-        stackAlertSuccess("Post scheduled successfully.");
-        sendClose();
-      } else {
-        if (result?.error === "insufficient") {
-          stackAlertWarning(
-            "This feature requires you to have at least 1000 YUP tokens."
-          );
-        } else if (result?.error === "local-scheduling-unavailable") {
-          stackAlertWarning("Local scheduling is not available yet.");
-        } else {
-          stackAlertWarning("Something went wrong, please try again later.");
-        }
-      }
-      isSheduling.value = false;
-    };
-
-    const changeDate = (event: any) => {
-      dateTime.value = new Date(event.detail.value);
-    };
-
     const updatePostPlatforms = (event: any) => {
       const platform = event.detail.value;
       const checked = event.detail.checked;
@@ -928,56 +494,6 @@ export default defineComponent({
       } else {
         postPlatforms.value = postPlatforms.value.filter((p) => p !== platform);
       }
-    };
-
-    onMounted(() => {
-      // ignore
-    });
-
-    const checkForMentions = async (text: string, index: number) => {
-      const checkMentions = text.match(/@[a-zA-Z0-9_]+$/gms);
-      if (checkMentions) {
-        const inputEl = document.getElementById(`post${index}`);
-        const inputElRect = inputEl?.getBoundingClientRect();
-        const range = window.getSelection()?.getRangeAt(0);
-        const rect = range?.getBoundingClientRect();
-        mentionsCoords.value = { x: rect?.x ?? 0, y: rect?.y ?? 0 };
-        mentionsCoords.value.x -= inputElRect?.x ?? 0;
-        mentionsCoords.value.y -= (inputElRect?.y ?? 0) / 3.5;
-        const searchMentions = await searchWeb3ProfileByHandle(
-          undefined,
-          checkMentions[0]
-        );
-        mentions.value = searchMentions ?? [];
-        mentionsOpen.value = true;
-      } else {
-        mentionsOpen.value = false;
-      }
-    };
-
-    const insertMention = (mention: IWeb3Profile, index: number) => {
-      const postEl = document.getElementById(`post${index}`);
-      // const range = window.getSelection()?.getRangeAt(0);
-      const mentionNode = document.createElement("span");
-      mentionNode.innerText = `@${mention.handle}`;
-      mentionNode.style.color = "coral";
-      mentionNode.style.fontWeight = "bold";
-      mentionNode.style.cursor = "pointer";
-      mentionNode.contentEditable = "false";
-      mentionNode.onclick = () => {
-        mentionsOpen.value = false;
-      };
-      if (postEl) {
-        postEl.innerHTML = postEl.innerHTML.replace(/@[a-zA-Z0-9_]+$/gms, "");
-        postEl.appendChild(mentionNode);
-        const sel = window.getSelection();
-        if (!sel) return;
-        sel.selectAllChildren(postEl);
-        sel.collapseToEnd();
-
-        posts[index].postContent = postEl.textContent ?? "";
-      }
-      mentionsOpen.value = false;
     };
 
     return {
@@ -990,7 +506,6 @@ export default defineComponent({
       doSendPost,
       sendClose,
       postPlatforms,
-      PLATFORMS,
       onFileUpload,
       triggerFileInput,
       isFileUploading,
@@ -998,34 +513,10 @@ export default defineComponent({
       maxCharCount,
       updatePostPlatforms,
       userPlatforms,
-      useMainStore,
-      triggerVideoFileInput,
-      onVideoFileUpload,
-      isVideoUploading,
-      deleteVideo,
-      modalContent,
-      maximumDate,
-      minimumDate,
-      isSheduling,
-      dateTime,
-      doSchedulePost,
-      changeDate,
-      searchChannels,
-      channels,
-      farcasterChannel,
-      showFcChannel,
       posts,
       addToThread,
       substractFromThread,
-      localReplyTo,
       intialPlatforms,
-      checkForMentions,
-      mentionsOpen,
-      mentionsCoords,
-      mentions,
-      insertMention,
-      isChannelSearching,
-      searchChannelTerm,
     };
   },
 });

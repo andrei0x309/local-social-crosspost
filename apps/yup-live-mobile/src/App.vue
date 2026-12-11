@@ -34,31 +34,18 @@ import {
   actionSheetController,
   IonToast,
   IonPage,
-  toastController,
   IonLoading,
   useBackButton,
-  useIonRouter,
 } from "@ionic/vue";
-import { ref, onBeforeMount, onBeforeUnmount, watch } from "vue";
-import { storage } from "@/utils/storage";
+import { ref, onBeforeMount, onBeforeUnmount } from "vue";
 import { SendIntent } from "send-intent";
-import { arrowDownOutline, heartCircleOutline, addCircleOutline } from "ionicons/icons";
+import { arrowDownOutline, addCircleOutline } from "ionicons/icons";
 import { isAndroid } from "@/utils/capacitor";
-import { fetchWAuth } from "shared/src/utils/auth";
-import { wait } from "shared/src/utils/time";
-import { clearProfileBlocks } from "shared/src/utils/requests/accounts";
 import { restoreLocalPostingConnections } from "shared/src/utils/requests/bsky";
-import { cleanBlockedPosts } from "shared/src/utils/post";
 import AlertStack from "components/functional/alertStack.vue";
 import { setAlertStack, useAlertStack } from "@/store/alert-store";
-// import { checkForUpdateAndNotify, getVersion } from "@/utils/update-version";
-// import { updateNotify } from "shared/src/utils/changeLog";
 import { App } from "@capacitor/app";
 import { completeTwitterOAuth } from "shared/src/utils/requests/twitter";
-
-// const CrossPost = defineAsyncComponent(() => import("@/views/CrossPostModal.vue"));
-
-const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
 const store = useMainStore();
 const toastState = ref(false);
@@ -66,7 +53,6 @@ const toastMsg = ref("");
 const loading = ref(false);
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const promisePostResolved = ref((_a: unknown) => {});
-const ionRouter = useIonRouter();
 let twitterOAuthUrlListener: { remove: () => Promise<void> } | undefined;
 let handledTwitterOAuthUrl: string | undefined;
 
@@ -104,67 +90,22 @@ const openToast = (msg: string) => {
   toastMsg.value = msg;
 };
 
-const executeVote = async (like: boolean, url: string) => {
-  const body = {} as Record<string, unknown>;
-  body.like = like;
-  body.url = url;
-  body.rating = 1;
-  body.voter = store.userData.account;
-  openToast("Vote is pending");
-  const req = await fetchWAuth(store, `${API_BASE}/votes`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-  if (req.ok) {
-    await toastController.dismiss();
-    openToast("Vote sent, you'll be redirected back after 3 seconds");
-    await wait(3000);
-  } else {
-    const err = await req.text();
-    if (err.includes("limit")) {
-      await toastController.dismiss();
-      openToast("Voting limit reached, you'll be redirected back after 3 seconds");
-      await wait(3000);
-    } else {
-      await toastController.dismiss();
-      openToast(
-        "Vote not submitted due to error try to re-login, you'll be redirected back after 3 seconds!"
-      );
-      await wait(3500);
-    }
-    return null;
-  }
-};
-
 onBeforeUnmount(() => {
-  loading.value = false;
   void twitterOAuthUrlListener?.remove();
 });
 
-// store.$subscribe(async (newValue) => {
-
-// });
-
 const presentActionSheet = async (url: string) => {
-  const urlSub = url.length > 15 ? url.substring(0, 15) + '..."' : url;
+  const urlSub = url.length > 50 ? `${url.substring(0, 50)}…` : url;
   const actionSheet = await actionSheetController.create({
-    header: "URL: " + urlSub,
-    subHeader: "You'll be redirect back after action",
+    header: "Share link",
+    subHeader: urlSub,
     buttons: [
       {
-        text: "New Post",
+        text: "Create cross-post",
         role: "newPost",
         icon: addCircleOutline,
         data: {
           action: "newPost",
-        },
-      },
-      {
-        text: "Like Post",
-        role: "like",
-        icon: heartCircleOutline,
-        data: {
-          action: "like",
         },
       },
       {
@@ -183,11 +124,13 @@ const presentActionSheet = async (url: string) => {
   const res = await actionSheet.onDidDismiss();
   if (res?.data?.action) {
     switch (res.data.action) {
-      case "like": {
-        await executeVote(true, url);
-        break;
-      }
       case "newPost": {
+        restoreLocalPostingConnections(store);
+        if (!store.userData.connected?.bsky && !store.userData.connected?.twitter) {
+          openToast("Connect Bluesky or X before sharing links.");
+          SendIntent.finish();
+          return;
+        }
         await openPostModal({
           state: store,
           shareLink: url,
@@ -204,38 +147,16 @@ const presentActionSheet = async (url: string) => {
 
 if (isAndroid()) {
   SendIntent.checkSendIntentReceived()
-    .then(async (result: any) => {
+    .then(async (result) => {
       if (result?.url) {
-        const authInfo = await storage.get("authInfo");
-        if (!authInfo) {
-          openToast(
-            "Error: You must be logged in, you'll be redirected back in 3 seconds"
-          );
-          setTimeout(
-            () =>
-              (toastMsg.value =
-                "Error: You must be logged in, you'll be redirected back in 2 seconds"),
-            1000
-          );
-          setTimeout(
-            () =>
-              (toastMsg.value =
-                "Error: You must be logged in, you'll be redirected back in 1 seconds"),
-            2000
-          );
-          setTimeout(() => SendIntent.finish(), 3500);
-        } else {
-          await presentActionSheet(result?.url);
-        }
+        await presentActionSheet(result.url);
       } else {
-        openToast(
-          "Error: Unsuported Share Type , you'll be redirected back in 3 seconds"
-        );
+        openToast("This share type is not supported.");
         SendIntent.finish();
       }
     })
-    .catch(() => {
-      // ignore
+    .catch((error: unknown) => {
+      console.error("Could not read the Android share intent", error);
     });
 }
 
@@ -249,29 +170,9 @@ onBeforeMount(async () => {
     if (launchUrl?.url) await handleTwitterOAuthUrl(launchUrl.url);
   }
   restoreLocalPostingConnections(store);
-  clearProfileBlocks();
-  cleanBlockedPosts();
-
   useBackButton(99, () => {
     App.minimizeApp();
   });
-
-  if (!store.isLoggedIn) {
-    const authInfo = storage.get("authInfo");
-    const settings = storage.get("settings");
-    const authInfoVal = await authInfo;
-
-    if (authInfoVal) {
-      store.userData = JSON.parse(authInfoVal);
-      restoreLocalPostingConnections(store);
-      store.isLoggedIn = true;
-      settings.then((res) => {
-        if (res) {
-          store.settings = res;
-        }
-      });
-    }
-  }
   loading.value = false;
 });
 </script>

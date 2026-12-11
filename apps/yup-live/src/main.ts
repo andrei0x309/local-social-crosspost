@@ -10,18 +10,10 @@ import '@/assets/oruga-patched.scss'
 import '@/assets/app.scss'
 
 import {
-  Dropdown,
   Button,
-  Sidebar,
-  Tabs,
-  Table,
   Modal,
-  Skeleton,
-  Switch,
-  Radio,
   Checkbox,
-  Tooltip,
-  Input
+  Radio,
 } from '@oruga-ui/oruga-next'
 import { Buffer } from 'buffer'
 
@@ -40,18 +32,10 @@ export const createApp = ViteSSG(
     app.use(pinia)
     // app.use(createHead())
     // app.use(router)
-    app.use(Dropdown)
     app.use(Button)
-    app.use(Sidebar)
-    app.use(Tabs)
     app.use(Modal)
-    app.use(Skeleton)
-    app.use(Switch)
-    app.use(Radio)
-    app.use(Table)
     app.use(Checkbox)
-    app.use(Input)
-    app.use(Tooltip)
+    app.use(Radio)
 
 
     if (import.meta.env.SSR) {

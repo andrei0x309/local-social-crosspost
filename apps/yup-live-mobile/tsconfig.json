@@ -5,13 +5,13 @@
     "strict": true,
     "jsx": "preserve",
     "importHelpers": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
+    "baseUrl": ".",
     "skipLibCheck": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
     "sourceMap": false,
-    "baseUrl": ".",
     "paths": {
       "@/*": [
         "src/*"
@@ -22,16 +22,16 @@
       "dom",
     ],
     "types": [
-      "vite/client"
+      "vite/client",
+      "node"
     ]
   },
   "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "src/**/*.vue",
-    "../../packages/shared/src/**/*.*",   
-     "../../packages/icons/src/**/*.vue",
-    "../../packages/components/**/*.vue"
+    "src/main.ts",
+    "src/App.vue",
+    "src/router/index.ts",
+    "src/views/LocalPostingPage.vue",
+    "src/**/*.d.ts"
   ],
   "exclude": [
     "node_modules",

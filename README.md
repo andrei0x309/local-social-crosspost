@@ -7,9 +7,8 @@ and shared utilities. Legacy feed and profile screens remain during the migratio
 
 ## Deployments and Binaries
 
-- [Yup live webapp](https://live.yup.io/)
-- [Yup live mobile PlayStore](https://play.google.com/store/apps/details?id=live.yup)
-- [Yup live Browser Extension Repo](https://github.com/andrei0x309/yup-live-chrome-extension)
+- [CrossPost web app](https://crosspost.pages.dev/)
+- [Source code](https://github.com/andrei0x309/yup-live)
 
 ## Structure
 
@@ -43,7 +42,8 @@ The `CI` helper is a separate Bun project; run `bun install` from `CI` when chan
 
 Bluesky text and image posts use the Bluesky API directly. The app password is used only
 to create a session and is not saved; refreshable session tokens are stored in the
-browser or Android app's local storage (not encrypted).
+browser or Android app's local storage (not encrypted). X OAuth credentials and tokens
+are also held locally. Posts are sent directly to the connected provider accounts.
 
 X posting uses OAuth 2.0 Authorization Code with PKCE and a public client ID; no client
 secret belongs in either app. Configure `VITE_X_CLIENT_ID`, the app-specific redirect
@@ -54,8 +54,8 @@ The app's Cloudflare Worker exposes only allowlisted X token, profile, media-upl
 revoke, and post endpoints to work around X API CORS; it does not persist tokens.
 
 Refresh tokens for both providers are kept in local browser/WebView storage (not
-encrypted). Farcaster and Lens posting adapters are not yet migrated from the
-discontinued Yup API.
+encrypted. Feeds, profiles, rewards, wallet features, notifications, and the retired Yup
+login/backend have been removed from the app.
 
 ## DEMOS
 

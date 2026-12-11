@@ -1,88 +1,34 @@
 <template>
-  <HeaderComp />
-  <main class="content">
+  <main class="content min-h-screen">
     <router-view :key="route.path" />
   </main>
-  <FooterCom />
-
   <AlertStack :useAlertStack="useAlertStack" :setAlertStack="setAlertStack" />
 </template>
 
 <script lang="ts">
 import { defineComponent, onBeforeMount } from "vue";
-import HeaderComp from "@/components/theme/header.vue";
-import FooterCom from "@/components/theme/footer.vue";
 import { getThemeMode } from "./utils";
 import { useMainStore } from "@/store/main";
-import { useCollectionStore, getCollections } from "./store/collections";
-import type { ICollection } from "shared/src/types/store";
-import { useRoute, useRouter } from "vue-router";
-import { useAlertStack, setAlertStack, stackAlertSuccess } from "@/store/alertStore";
+import { useRoute } from "vue-router";
+import { useAlertStack, setAlertStack } from "@/store/alertStore";
 import AlertStack from "components/functional/alertStack.vue";
-import { getConnected } from "shared/src/utils/requests/accounts";
-import { restoreLocalPostingConnections } from "shared/src/utils/requests/bsky";
-// import { checkAccess, isOnLocalhost, isBot } from "shared/src/utils/get-access";
-import { updateNotify } from "shared/src/utils/changeLog";
 
 // const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
 export default defineComponent({
   name: "App",
   components: {
-    HeaderComp,
-    FooterCom,
     AlertStack,
   },
   setup() {
     (function setTheme() {
       document.documentElement.setAttribute("class", getThemeMode());
     })();
-    const mainStore = useMainStore();
-    const collectionStore = useCollectionStore();
+    useMainStore();
     const route = useRoute();
-    const router = useRouter();
 
     onBeforeMount(async () => {
-      try {
-        restoreLocalPostingConnections(mainStore);
-        if (route.path === "/" || route.path === "/index.html") return;
-        setTimeout(() => {
-          updateNotify({
-            stackAlertSuccess,
-            router,
-          });
-        }, 1000);
-        // if (!isBot && !isOnLocalhost) {
-        //   const access = await checkAccess();
-        //   if (access !== 1) {
-        //     if (access === 0) window.location.replace("/login.html");
-        //     else window.location.replace(`/login.html?e=${access}`);
-        //     return;
-        //   }
-        // }
-        if (localStorage.getItem("address")) {
-          mainStore.userData.address = localStorage.getItem("address") as string;
-          mainStore.userData.account = localStorage.getItem("account") || "";
-          mainStore.userData.signature = localStorage.getItem("signature") || "";
-          mainStore.userData.avatar = localStorage.getItem("avatar") || "";
-          mainStore.userData.weight = Number(localStorage.getItem("weight")) || 1;
-          mainStore.userData.authToken = localStorage.getItem("authToken") || "";
-          getConnected(mainStore, mainStore.userData.account, mainStore.userData.address)
-            .then(() => restoreLocalPostingConnections(mainStore))
-            .catch((error) => console.error("Failed to load connected accounts", error));
-          mainStore.isLoggedIn = true;
-          if (mainStore.settings) {
-            mainStore.settings.disableNativeLikes =
-              localStorage.getItem("disableLikeNativePropagation") === "true";
-          }
-          collectionStore.collectionsPromise = getCollections(
-            collectionStore,
-            mainStore.userData.account
-          ) as Promise<ICollection[]>;
-        }
-      } catch (error) {
-        console.error("Failed, to set store", error);
-      }
+      useMainStore().theme = getThemeMode();
     });
 
     return {
