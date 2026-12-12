@@ -22,5 +22,12 @@
   "devDependencies": {
     "tsup": "^6.7.0",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@lens-chain/sdk": "^1.0.3",
+    "@lens-chain/storage-client": "^1.0.6",
+    "@lens-protocol/metadata": "^2.1.0",
+    "@walletconnect/ethereum-provider": "^2.26.1",
+    "viem": "^2.58.13"
   }
 }

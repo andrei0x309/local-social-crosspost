@@ -1,614 +1,317 @@
-import { prepareForTransaction, signedTypeData, TWeb3Libs, getConfig } from '../evmTxs'
-import { fetchWAuth } from '../auth'
-import { IMainStore } from 'shared/src/types/store'
-import type { Ref } from 'vue'
-import { walletDisconnect, getWalletAddress } from 'shared/src/utils/login-signup'
+import { chains } from '@lens-chain/sdk/viem'
+import { immutable, StorageClient } from '@lens-chain/storage-client'
+import { image, MediaImageMimeType, textOnly } from '@lens-protocol/metadata'
+import EthereumProvider from '@walletconnect/ethereum-provider'
+import { createWalletClient, custom, type Address, type EIP1193Provider, type Hex } from 'viem'
+import { sendEip712Transaction, sendTransaction } from 'viem/zksync'
+import type { IMainStore } from '../../types/store'
+import { LENS_ACCOUNT_KEY } from './local-posting-storage'
 
-const lensGraphQl = 'https://api-v2.lens.dev'
+const LENS_API_URL = 'https://api.lens.xyz/graphql'
+const WALLETCONNECT_PROJECT_ID = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID
+const LENS_CHAIN = chains.mainnet
+const storageClient = StorageClient.create()
+const imageMimeTypes: MediaImageMimeType[] = [
+    MediaImageMimeType.AVIF,
+    MediaImageMimeType.BMP,
+    MediaImageMimeType.GIF,
+    MediaImageMimeType.HEIC,
+    MediaImageMimeType.JPEG,
+    MediaImageMimeType.PNG,
+    MediaImageMimeType.SVG_XML,
+    MediaImageMimeType.TIFF,
+    MediaImageMimeType.WEBP,
+    MediaImageMimeType.X_MS_BMP
+]
 
-const API_BASE = import.meta.env.VITE_YUP_API_BASE;
+const getImageMimeType = (mimeType: string): MediaImageMimeType | undefined =>
+    imageMimeTypes.find((supportedType) => supportedType === mimeType)
 
-
-export const YUP_DISPATCHER_ADDRESS = '0xB3e40374054bE93e8328f50FFad1464d0E1D990D'
-export const LENS_DISPATCHER_ADDRESSES =
-  ['0xC9FA5F824530b0DB3Df97820ded190F849b9bc0d',
-    '0x3530c7CAc2E47F27bA82a5d0D3671181171292DB',
-    '0x999119915b0d11aE86087F03E312aCC1C2aC750E']
-
-export const getRandomDispatcherAddress = () => {
-  return LENS_DISPATCHER_ADDRESSES[Math.floor(Math.random() * LENS_DISPATCHER_ADDRESSES.length)]
+interface WalletProvider extends EIP1193Provider {
+    connect?: () => Promise<unknown>
+    disconnect?: () => Promise<void>
+    connected?: boolean
 }
 
-export const authLens = async ({
-  web3Libs,
-  stackAlertWarning,
-  profileId
-}: {
-    web3Libs: TWeb3Libs,
-    stackAlertWarning?: (msg: string) => void,
-    profileId: string
-}
-
-) => {
-
-  const wgamiLib = (await prepareForTransaction({
-    localWeb3Libs: web3Libs,
-    stackAlertWarning,
-  }, true))
-  if (!(wgamiLib)) {
-    return null
-  }
-  const wgamiCore = wgamiLib.wgamiCore
-  let signature
-
-  const address = (await wgamiCore.getAccount(wgamiLib.wgConfig.wagmiConfig)).address ?? ''
-
-  if (address === '') {
-    stackAlertWarning && stackAlertWarning('User address could not be retrieved')
-    return null
-  }
-
-  const req = await fetch(`${lensGraphQl}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      query: `query Challenge {
-challenge(request: { signedBy: "${address}", for: "${profileId}" }) {
-  text
-  id
-}
-}`
-    })
-  })
-  if (req.ok) {
-    const {
-      data: {
-        challenge: { text, id }
-      }
-    } = await req.json()
-    try {
-      signature = await wgamiCore.signMessage(wgamiLib.wgConfig.wagmiConfig, { message: text })
-    } catch (error) {
-      stackAlertWarning && stackAlertWarning('User rejected signature')
-      return null
+declare global {
+    interface Window {
+        ethereum?: EIP1193Provider
     }
-    if (signature) {
-      const req = await fetch(`${lensGraphQl}`, {
+}
+
+interface LensTransaction {
+    chainId: number
+    data: Hex
+    from: Address
+    gasLimit: string
+    maxFeePerGas: string
+    maxPriorityFeePerGas: string
+    nonce: number
+    to: Address
+    value: string
+    customData?: {
+        paymasterParams?: {
+            paymaster?: Address
+            paymasterInput?: Hex
+        }
+    }
+}
+
+let walletConnectProvider: WalletProvider | undefined
+
+const getWalletProvider = async (): Promise<WalletProvider> => {
+    if (typeof window === 'undefined') throw new Error('Lens wallets are available in a browser context.')
+    if (window.ethereum) return window.ethereum as WalletProvider
+    if (!WALLETCONNECT_PROJECT_ID) {
+        throw new Error('Set VITE_WALLETCONNECT_PROJECT_ID to connect a Lens wallet on this device.')
+    }
+
+    if (!walletConnectProvider) {
+        walletConnectProvider = await EthereumProvider.init({
+            projectId: WALLETCONNECT_PROJECT_ID,
+            chains: [LENS_CHAIN.id],
+            showQrModal: true
+        }) as WalletProvider
+    }
+    return walletConnectProvider
+}
+
+const requestAddress = async (provider: WalletProvider, interactive: boolean) => {
+    if (
+        provider === walletConnectProvider
+        && !provider.connected
+        && (interactive || localStorage.getItem(LENS_ACCOUNT_KEY))
+    ) {
+        await provider.connect?.()
+    } else if (interactive) {
+        await provider.request({ method: 'eth_requestAccounts' })
+    }
+
+    const accounts = await provider.request({ method: 'eth_accounts' }) as string[]
+    const address = accounts[0]
+    if (!address) throw new Error('No wallet account was authorized for Lens.')
+    return address as Address
+}
+
+const ensureLensNetwork = async (provider: WalletProvider) => {
+    const chainId = `0x${LENS_CHAIN.id.toString(16)}`
+    try {
+        await provider.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId }]
+        })
+    } catch (error) {
+        if (!(error && typeof error === 'object' && 'code' in error && error.code === 4902)) {
+            throw error
+        }
+        await provider.request({
+            method: 'wallet_addEthereumChain',
+            params: [{
+                chainId,
+                chainName: LENS_CHAIN.name,
+                nativeCurrency: LENS_CHAIN.nativeCurrency,
+                rpcUrls: LENS_CHAIN.rpcUrls.default.http,
+                blockExplorerUrls: LENS_CHAIN.blockExplorers?.default.url
+                    ? [LENS_CHAIN.blockExplorers.default.url]
+                    : undefined
+            }]
+        })
+    }
+}
+
+const requestLensApi = async <T>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const response = await fetch(LENS_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: `mutation Authenticate {
-authenticate(request: {
-  id: "${id}",
-  signature: "${signature}"
-}) {
-  accessToken
-  refreshToken
+        body: JSON.stringify({ query, variables })
+    })
+    const result = await response.json() as {
+        data?: T
+        errors?: Array<{ message?: string }>
+    }
+    if (!response.ok || result.errors?.length || !result.data) {
+        const message = result.errors?.map((error) => error.message).filter(Boolean).join('; ')
+        throw new Error(message || `Lens API request failed (${response.status} ${response.statusText}).`)
+    }
+    return result.data
 }
-}`
-        })
-      })
 
-      if (req.ok) {
-        const respData = await req.json()
-        if (!('authenticate' in (respData?.data ?? {}))) {
-          stackAlertWarning && stackAlertWarning("You don't have a LENS account")
-          return
+const uploadPostMetadata = async (content: string, media: Array<{ lens?: unknown }>) => {
+    const files = media
+        .map((item) => item.lens)
+        .filter((item): item is File => typeof File !== 'undefined' && item instanceof File)
+    if (files.length > 10) throw new Error('Lens posts support up to ten image attachments.')
+    if (files.some((file) => !file.type.startsWith('image/'))) {
+        throw new Error('Lens currently supports image attachments from this composer.')
+    }
+    if (files.some((file) => file.type && !getImageMimeType(file.type))) {
+        throw new Error('One or more image types are not supported by Lens.')
+    }
+
+    const acl = immutable(LENS_CHAIN.id)
+    const attachments = await Promise.all(files.map(async (file) => {
+        const upload = await storageClient.uploadFile(file, { acl })
+        return {
+            item: upload.uri,
+            type: getImageMimeType(file.type) || MediaImageMimeType.JPEG
         }
-        const {
-          data: {
-            authenticate: { accessToken, refreshToken }
-          }
-        } = respData
-        return { accessToken, refreshToken }
-      }
-    }
-  }
-}
-
-export const getLensUserData = async (address: string) => {
-  try {
-    const req = await fetch(`${lensGraphQl}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: `query DefaultProfile {
-defaultProfile(request: { ethereumAddress: "${address}"}) {
-  id
-  name
-  bio
-  isDefault
-  attributes {
-    displayType
-    traitType
-    key
-    value
-  }
-  followNftAddress
-  metadata
-  handle
-  picture {
-    ... on NftImage {
-      contractAddress
-      tokenId
-      uri
-      chainId
-      verified
-    }
-    ... on MediaSet {
-      original {
-        url
-        mimeType
-      }
-    }
-  }
-  coverPicture {
-    ... on NftImage {
-      contractAddress
-      tokenId
-      uri
-      chainId
-      verified
-    }
-    ... on MediaSet {
-      original {
-        url
-        mimeType
-      }
-    }
-  }
-  ownedBy
-  dispatcher {
-    address
-    canUseRelay
-  }
-  stats {
-    totalFollowers
-    totalFollowing
-    totalPosts
-    totalComments
-    totalMirrors
-    totalPublications
-    totalCollects
-  }
-  followModule {
-    ... on FeeFollowModuleSettings {
-      type
-      contractAddress
-      amount {
-        asset {
-          name
-          symbol
-          decimals
-          address
-        }
-        value
-      }
-      recipient
-    }
-    ... on ProfileFollowModuleSettings {
-     type
-    }
-    ... on RevertFollowModuleSettings {
-     type
-    }
-  }
-}
-}`
-      })
-    })
-    if (req.ok) {
-      const data = await req.json()
-      if (!data?.data?.defaultProfile) {
-        return null
-      }
-      return data
-    }
-  } catch {
-    // ignore
-  }
-  return null
-}
-
-
-const getLensOwnedBy = async (address: string) => {
-  const query = `
-  query Profiles {
-    profiles(request: {where: { ownedBy: ["${address}"] }, limit: Ten })  {
-      items {
-        id
-        handle {
-          fullHandle
-        }
-        signless
-        sponsor
-      }
-    }
-  }
-  `
-  try {
-    const req = await fetch(`${lensGraphQl}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query
-      })
-    })
-    if (req.ok) {
-      const data = await req.json()
-      if (!data?.data?.profiles?.items || !data?.data?.profiles?.items.length) {
-        return null
-      }
-      return data.data.profiles.items
-    }
-  } catch {
-    // ignore
-  }
-  return null
-}
-
-export const setDispatcher = async ({ profileId, authToken, test = false, web3Libs }: { profileId: string, authToken: string, web3Libs: TWeb3Libs, test: boolean }) => {
-  const dispatcher = !test ? getRandomDispatcherAddress() : YUP_DISPATCHER_ADDRESS
-
-  const wgamiLib = (await prepareForTransaction({
-    localWeb3Libs: web3Libs,
-  }))
-  if (!(wgamiLib)) {
-    return -1
-  }
-  const wgamiCore = wgamiLib.wgamiCore
-
-  const req = await fetch(`${lensGraphQl}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-      , 'Authorization': `Bearer ${authToken}`
-    },
-    body: JSON.stringify({
-      query: `mutation CreateSetDispatcherTypedData {
-                createSetDispatcherTypedData(request:{
-                  profileId: "${profileId}",
-                  dispatcher: "${dispatcher}"
-                }) {
-                  id
-                  expiresAt
-                  typedData {
-                    types {
-                      SetDispatcherWithSig {
-                        name
-                        type
-                      }
-                    }
-                    domain {
-                      name
-                      chainId
-                      version
-                      verifyingContract
-                    }
-                    value {
-                      nonce
-                      deadline
-                      profileId
-                      dispatcher
-                    }
-                  }
-                }
-              }
-            `})
-  })
-  if (req.ok) {
-    const data = (await req.json())?.data?.createSetDispatcherTypedData
-
-    const signature = await signedTypeData({
-      domain: data.typedData.domain,
-      types: data.typedData.types,
-      value: data.typedData.value,
-      signTypedData: wgamiCore.signTypedData,
-      wagmiConfig: wgamiLib.wgConfig.wagmiConfig
-    })
-    if (!signature) {
-      return -3
-    }
-
-    const deadline = Math.floor(new Date(data.expiresAt).getTime() / 1000)
-    return { signature, deadline, profileId, dispatcher }
-  }
-  return -2
-}
-
-export const setDispatcherWithBackend = async ({ profileId, dispatcher, deadline, signature, apiBase = API_BASE, store }:
-  { profileId: string, dispatcher: string, deadline: number, signature: string, apiBase: string, store: IMainStore }) => {
-  const data = {
-    profileId,
-    dispatcher,
-    deadline,
-    signature
-  }
-
-  const req = await fetchWAuth(store, `${apiBase}/lens/set-dispatcher`, {
-    method: 'POST',
-    body: JSON.stringify(data)
-  })
-
-  return req.ok
-}
-
-export const setAuthLens = async ({ store, apiBase = API_BASE, profileId, refreshToken, accessToken }:
-  { store: IMainStore, apiBase: string, profileId: string, refreshToken: string, accessToken: string }) => {
-  const data = {
-    auth: {
-      lens: {
-        profileId,
-        refreshToken,
-        accessToken
-      }
-    }
-  }
-
-  const req = await fetchWAuth(store, `${apiBase}/web3-auth`, {
-    method: 'POST',
-    body: JSON.stringify(data)
-  })
-  if (store.userData.connected) store.userData.connected.lens = true
-  return req.ok
-}
-
-export const disconnectLens = async ({ store, apiBase = API_BASE }: { store: IMainStore, apiBase: string }) => {
-  const req = await fetchWAuth(store, `${apiBase}/web3-auth`, {
-    method: 'DELETE',
-    body: JSON.stringify({
-      platforms: ['lens']
-    })
-  })
-  if (store.userData.connected) store.userData.connected.lens = false
-  return req.ok
-}
-
-const cleanDoConnectLens = ({
-  error,
-  stackAlertError,
-  isConnectToLens
-}: {
-  error?: string;
-  stackAlertError: (message: string) => void;
-  isConnectToLens: Ref<boolean>;
-}) => {
-  if (error) stackAlertError(error);
-  isConnectToLens.value = false;
-  walletDisconnect();
-  return null;
-};
-
-const enableSignless = async ({ web3Libs, store, apiBase = API_BASE, }:
-  { web3Libs: TWeb3Libs, store: IMainStore, apiBase: string }) => {
-  try {
-    const wgamiLib = (await prepareForTransaction({
-      localWeb3Libs: web3Libs,
     }))
-    if (!(wgamiLib)) {
-      return -1
-    }
-    const typeForSignless = await fetchWAuth(store, `${apiBase}/lens/enable-profile-manager-typed-data`, {
-      method: 'POST',
-    })
-    const { id, typedData } = await typeForSignless.json()
-    await wgamiLib.wgamiCore.reconnect(wgamiLib.wgConfig.wagmiConfig)
-
-    const signature = await signedTypeData({
-      domain: typedData.domain,
-      types: typedData.types,
-      value: typedData.value,
-      signTypedData: wgamiLib.wgamiCore.signTypedData,
-      primaryType: 'ChangeDelegatedExecutorsConfig',
-      wagmiConfig: wgamiLib.wgConfig.wagmiConfig
-    })
-
-    if (!signature) {
-      return -3
-    }
-
-    await fetchWAuth(store, `${apiBase}/lens/enable-profile-manager`, {
-      method: 'POST',
-      body: JSON.stringify({
-        id,
-        signature
-      })
-    })
-
-  } catch {
-    // ignore
-  }
+    const metadata = attachments.length
+        ? image({
+            content,
+            title: content.slice(0, 80) || 'LocalCrosspost post',
+            image: attachments[0],
+            ...(attachments.length > 1 ? { attachments: attachments.slice(1) } : {})
+        })
+        : textOnly({ content })
+    const upload = await storageClient.uploadAsJson(metadata, { acl })
+    if (!upload.uri) throw new Error('Lens storage did not return a metadata URI.')
+    return upload.uri
 }
 
+const waitForTransaction = async (hash: string) => {
+    const query = `query TransactionStatus($request: TransactionStatusRequest!) {
+      transactionStatus(request: $request) {
+        ... on FinishedTransactionStatus { blockTimestamp }
+        ... on PendingTransactionStatus { blockTimestamp }
+        ... on NotIndexedYetStatus { reason }
+        ... on FailedTransactionStatus { reason }
+      }
+    }`
+    const start = Date.now()
+    let delay = 1000
+    while (Date.now() - start < 60000) {
+        const data = await requestLensApi<{
+            transactionStatus?: { __typename: string; reason?: string }
+        }>(query, { request: { txHash: hash } })
+        const status = data.transactionStatus
+        if (status?.__typename === 'FinishedTransactionStatus') return
+        if (status?.__typename === 'FailedTransactionStatus') {
+            throw new Error(status.reason || 'Lens transaction failed.')
+        }
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        delay = Math.min(delay * 2, 10000)
+    }
+    throw new Error('Lens transaction confirmation timed out. Check the transaction before retrying.')
+}
 
-export const connectLens = async ({
-  stackAlertWarning,
-  stackAlertSuccess,
-  stackAlertError,
-  store,
-  Web3Libs,
-  isConnectToLens,
-  settingsModalContent,
-  settingsModal,
-  resolvePromiseSetDispatcher,
-  resolvePromiseSetProfile,
-  isConnectedToLens,
-  transferData
+const getPostId = async (hash: string) => {
+    const query = `query PostByTransaction($request: PostRequest!) {
+      post(request: $request) {
+        ... on Post { id }
+      }
+    }`
+    const data = await requestLensApi<{
+        post?: { id?: string }
+    }>(query, { request: { txHash: hash } })
+    return data.post?.id
+}
+
+export const connectLens = async (store: IMainStore) => {
+    const provider = await getWalletProvider()
+    const address = await requestAddress(provider, true)
+    await ensureLensNetwork(provider)
+    localStorage.setItem(LENS_ACCOUNT_KEY, address)
+    store.userData.connected ??= {
+        farcaster: false,
+        lens: false,
+        bsky: false,
+        threads: false,
+        mastodon: false
+    }
+    store.userData.connected.lens = true
+    return address
+}
+
+export const disconnectLens = async (store: IMainStore) => {
+    localStorage.removeItem(LENS_ACCOUNT_KEY)
+    if (store.userData.connected) store.userData.connected.lens = false
+    if (walletConnectProvider?.connected) await walletConnectProvider.disconnect?.()
+}
+
+export const submitLensPost = async ({
+    content,
+    media = [],
+    replyTo
 }: {
-  stackAlertWarning: (message: string) => void;
-  stackAlertSuccess: (message: string) => void;
-  stackAlertError: (message: string) => void;
-  store: IMainStore;
-  Web3Libs: Ref<TWeb3Libs>;
-  isConnectToLens: Ref<boolean>;
-  settingsModalContent: Ref<string>;
-  settingsModal: Ref<boolean>;
-  resolvePromiseSetDispatcher: Ref<(value: unknown) => void | null>;
-    resolvePromiseSetProfile: Ref<(value: unknown) => void | null>;
-  isConnectedToLens: Ref<boolean>;
-    transferData: Ref<null | { type: string; data: any }>;
-}) => {
-  if (isConnectToLens.value) {
-    return;
-  }
-  isConnectToLens.value = true;
-  const address = await getWalletAddress();
-  if (!address) {
-    return cleanDoConnectLens(
-      {
-        error: "Error while getting wallet address",
-        stackAlertError,
-        isConnectToLens,
+    content: string
+    media?: Array<{ lens?: unknown }>
+    replyTo?: string
+}): Promise<{ hash: string; id?: string }> => {
+    const provider = await getWalletProvider()
+    const address = await requestAddress(provider, false)
+    await ensureLensNetwork(provider)
+    const walletClient = createWalletClient({
+        account: address,
+        chain: LENS_CHAIN,
+        transport: custom(provider)
+    })
+    const contentUri = await uploadPostMetadata(content, media)
+    const mutation = `mutation CreatePost($request: CreatePostRequest!) {
+      post(request: $request) {
+        ... on PostResponse { hash }
+        ... on SelfFundedTransactionRequest {
+          raw { chainId data from gasLimit maxFeePerGas maxPriorityFeePerGas nonce to value }
+        }
+        ... on SponsoredTransactionRequest {
+          raw {
+            chainId data from gasLimit maxFeePerGas maxPriorityFeePerGas nonce to value
+            customData { paymasterParams { paymaster paymasterInput } }
+          }
+        }
+        ... on TransactionWillFail { reason }
       }
-    );
-  }
+    }`
+    const data = await requestLensApi<{
+        post?: {
+            __typename: string
+            hash?: string
+            raw?: LensTransaction
+            reason?: string
+        }
+    }>(mutation, {
+        request: {
+            contentUri,
+            ...(replyTo ? { commentOn: { post: replyTo } } : {})
+        }
+    })
+    const transaction = data.post
+    if (!transaction) throw new Error('Lens API did not return a post transaction.')
+    if (transaction.__typename === 'TransactionWillFail') {
+        throw new Error(transaction.reason || 'Lens rejected the post.')
+    }
 
-  const ownedProfiles = await getLensOwnedBy(address);
-
-  if (ownedProfiles?.length === 0 || !ownedProfiles) {
-    return cleanDoConnectLens(
-      {
-        error: "Error no lens found for this wallet address, please check wallet address",
-        stackAlertError,
-        isConnectToLens,
-      }
-    );
-  }
-  let connectProfile: any;
-
-  if (ownedProfiles?.length === 1) {
-    connectProfile = ownedProfiles[0];
-  } else {
-    transferData.value = { type: "lens-profiles", data: ownedProfiles };
-    settingsModalContent.value = "lens-profiles";
-    settingsModal.value = true;
-    const userConfirm = new Promise((resolve) => {
-      resolvePromiseSetProfile.value = resolve;
-    });
-    await userConfirm;
-    connectProfile = transferData.value?.data;
-  }
-
-  if (!connectProfile) {
-    return cleanDoConnectLens(
-      {
-        error: "Error no profile selected",
-        stackAlertError,
-        isConnectToLens,
-      }
-    );
-  }
-
-  const profileId = connectProfile?.id;
-  const auth = await authLens({
-    web3Libs: Web3Libs.value,
-    profileId,
-    stackAlertWarning
-  });
-  if (!auth) {
-    return cleanDoConnectLens(
-      {
-        error: "Error while authenticating lens",
-        stackAlertError,
-        isConnectToLens,
-      }
-    );
-  }
-  const { accessToken, refreshToken } = auth;
-
-  const isBanned = !connectProfile?.sponsor
-
-  if (isBanned) {
-    return cleanDoConnectLens(
-      {
-        error: "You are banned to use lens API you can't connect to lens",
-        stackAlertError,
-        isConnectToLens,
-      }
-    );
-  }
-
-  const needToSetDispatcher = !connectProfile?.signless
-  if (needToSetDispatcher) {
-    await enableSignless({ web3Libs: Web3Libs.value, store, apiBase: API_BASE })
-  }
-
-  // TODO: old setup might be usseful for allowing user to choose lens profile
-  // if (needToSetDispatcher) {
-  //     settingsModalContent.value = "lens-dispatcher";
-  //     settingsModal.value = true;
-  //     const userConfirm = new Promise((resolve) => {
-  //       resolvePromiseSetDispatcher.value = resolve;
-  //     });
-  //     if (!(await userConfirm)) {
-  //       return cleanDoConnectLens(
-  //         {
-  //           error: "User refused to set dispatcher",
-  //           stackAlertError,
-  //           isConnectToLens,
-  //         }
-  //       );
-  //     }
-  //     const sigDisp = await setDispatcher({
-  //       profileId,
-  //       authToken,
-  //       web3Libs: Web3Libs.value,
-  //       test: false,
-  //     });
-  //     if (sigDisp === -1) {
-  //       return cleanDoConnectLens(
-  //         {
-  //           error: "Error while loading wallet libraries",
-  //           stackAlertError,
-  //           isConnectToLens,
-  //         }
-  //       );
-  //     }
-  //     if (sigDisp === -2) {
-  //       return cleanDoConnectLens(
-  //         {
-  //           error: "Error while interacting with lens API",
-  //           stackAlertError,
-  //           isConnectToLens,
-  //         }
-  //       );
-  //     }
-  //     if (sigDisp === -3) {
-  //       return cleanDoConnectLens(
-  //         {
-  //           error: "Wallet is not on the right network [Polygon] please switch",
-  //           stackAlertError,
-  //           isConnectToLens,
-  //         }
-  //       );
-  //     }
-  //     const sigDispBackend = await setDispatcherWithBackend({
-  //       dispatcher: sigDisp.dispatcher,
-  //       profileId,
-  //       apiBase: API_BASE,
-  //       store,
-  //       deadline: sigDisp.deadline,
-  //       signature: sigDisp.signature,
-  //     });
-  //     if (!sigDispBackend) {
-  //       return cleanDoConnectLens(
-  //         {
-  //           error: "Error while signing dispatcher",
-  //           stackAlertError,
-  //           isConnectToLens,
-  //         }
-  //       );
-  //     }
-  // }
-  await setAuthLens({
-    store,
-    apiBase: API_BASE,
-    profileId,
-    refreshToken,
-    accessToken
-  });
-  isConnectedToLens.value = true;
-  isConnectToLens.value = false;
-  stackAlertSuccess("Successfully connected to lens");
-  return true
-};
+    let hash = transaction.hash
+    if (transaction.raw) {
+        const raw = transaction.raw
+        const baseTransaction = {
+            account: address,
+            chainId: raw.chainId,
+            data: raw.data,
+            gas: BigInt(raw.gasLimit),
+            maxFeePerGas: BigInt(raw.maxFeePerGas),
+            maxPriorityFeePerGas: BigInt(raw.maxPriorityFeePerGas),
+            nonce: raw.nonce,
+            to: raw.to,
+            value: BigInt(raw.value)
+        }
+        if (transaction.__typename === 'SponsoredTransactionRequest') {
+            const paymasterParams = raw.customData?.paymasterParams
+            if (!paymasterParams?.paymaster || !paymasterParams.paymasterInput) {
+                throw new Error('Lens returned incomplete sponsored transaction data.')
+            }
+            hash = await sendEip712Transaction(walletClient, {
+                ...baseTransaction,
+                paymaster: paymasterParams.paymaster,
+                paymasterInput: paymasterParams.paymasterInput
+            })
+        } else if (transaction.__typename === 'SelfFundedTransactionRequest') {
+            hash = await sendTransaction(walletClient, baseTransaction)
+        } else {
+            throw new Error(`Unsupported Lens transaction response: ${transaction.__typename}.`)
+        }
+    }
+    if (!hash) throw new Error('Lens did not return a transaction hash.')
+    await waitForTransaction(hash)
+    return { hash, id: await getPostId(hash) }
+}

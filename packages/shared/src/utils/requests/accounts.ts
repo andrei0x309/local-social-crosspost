@@ -9,7 +9,6 @@ import { fetchWAuth } from '../auth'
 import { fetchWeb3Profile } from './web3Profiles'
 
 export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
-//export const API_BASE = import.meta.env.VITE_YUP_API_BASE.replace('api.yup.io', 'fstun.flashsoft.eu');
 
 
 export const getActionUsage = async (userId: string) => {
@@ -88,7 +87,7 @@ export const createUserData = async (userId: string, refreshWeight = false) => {
       balanceNum: balance.YUP,
       weight: formatNumber(weight),
       score: formatNumber(score),
-      avatar: avatar ? (avatar.startsWith('https://ipfs2.yup.io') ? makeRandAvatar(_id) : avatar) : makeRandAvatar(_id),
+      avatar: avatar || makeRandAvatar(_id),
       bio: !bio ? noBio(username) : bio,
       evmAddress: ethInfo?.address ?? '',
       fullname,

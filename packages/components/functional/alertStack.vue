@@ -3,8 +3,6 @@
     <Alert :mobile="mobile" v-for="alert of alertStore.alertStack" 
     :key="alert.id" :id="alert.id" 
     :type="alert.type" :message="alert.message" :hidden="false" 
-    :isUpdateNotification="alert?.update"
-    :router="alert?.router"
     class="" @close="alertClose" />
   </div>
 </template>

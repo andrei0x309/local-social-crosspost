@@ -3,34 +3,26 @@ import { fetchWAuth } from '../auth';
 import type { IMainStore } from '../../types/store';
 import type { Ref } from 'vue';
 import { LOCAL_POSTING_PLATFORMS, restoreLocalPostingConnections, submitBlueskyPost } from './bsky';
-import { submitTwitterPost } from './twitter';
 
 export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
-// export const API_BASE = import.meta.env.VITE_YUP_API_BASE.replace('api.', 'dev.api.');
-// export const API_BASE = import.meta.env.VITE_YUP_API_BASE.replace('api.yup.io', 'fstun.flashsoft.eu');
 
-export const PLATFORMS: TPlatform[] = ["farcaster", "twitter", "lens", "bsky", "threads", "mastodon"];
+export const PLATFORMS: TPlatform[] = ["bsky", "lens"];
 
-export const mediaUpload = async (store: IMainStore, platforms: TPlatform[], file: File) => {
-    if (platforms.length && platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
-        return Object.fromEntries(platforms.map((platform) => [platform, file]))
+export const mediaUpload = async (
+    _store: IMainStore,
+    platforms: TPlatform[],
+    file: File
+): Promise<Partial<Record<TPlatform, File>>> => {
+    if (!platforms.length) throw new Error('Select at least one platform before adding media.')
+    if (!platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
+        throw new Error('One or more selected platforms do not support local media uploads.')
     }
 
-    try {
-        const data = new FormData()
-        data.append('platforms', JSON.stringify(platforms))
-        data.append('data', file)
-
-        const req = await fetchWAuth(store, `${API_BASE}/media-upload`, {
-            method: 'POST',
-            body: data
-        }, true)
-
-        return req.json()
-    } catch (e) {
-        console.error('Media Upload: ', e)
-        return null
-    }
+    const media: Partial<Record<TPlatform, File>> = {}
+    platforms.forEach((platform) => {
+        media[platform] = file
+    })
+    return media
 }
 
 export const submitPost = async ({
@@ -41,9 +33,14 @@ export const submitPost = async ({
     sendData: ISendPostData
 }
 ) => {
-    if (sendData.platforms?.length && sendData.platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
-        const status: Record<string, { ok: boolean; message?: string; id?: string; uri?: string }> = {}
-        const results = await Promise.all(sendData.platforms.map(async (platform) => {
+    const platforms = sendData.platforms ?? []
+    if (!platforms.length) return { error: true, message: 'Select at least one platform to post.' }
+    if (!platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
+        return { error: true, message: 'One or more selected platforms are not supported for local posting.' }
+    }
+
+    const status: Record<string, { ok: boolean; message?: string; id?: string; uri?: string }> = {}
+    const results = await Promise.all(platforms.map(async (platform) => {
             try {
                 if (platform === 'bsky') {
                     const post = await submitBlueskyPost({
@@ -51,13 +48,14 @@ export const submitPost = async ({
                         media: sendData.media
                     })
                     status[platform] = { ok: true, uri: post.uri }
-                } else if (platform === 'twitter') {
-                    const post = await submitTwitterPost({
+                } else if (platform === 'lens') {
+                    const { submitLensPost } = await import('./lens')
+                    const post = await submitLensPost({
                         content: sendData.content,
                         media: sendData.media,
-                        replyTo: sendData.replyTo?.twitter
+                        replyTo: sendData.replyTo?.lens
                     })
-                    status[platform] = { ok: true, id: post.id }
+                    status[platform] = { ok: true, id: post.id ?? post.hash }
                 }
                 return { platform, ok: true }
             } catch (error) {
@@ -67,52 +65,18 @@ export const submitPost = async ({
                 return { platform, ok: false, message }
             }
         }))
-        const failures = results.filter((result) => !result.ok)
-        if (!failures.length) return { status }
-        const successes = results.length - failures.length
-        const message = failures.map((failure) => `${failure.platform}: ${failure.message}`).join('; ')
-        if (!successes) return { error: true, message, status }
-        return {
-            error: true,
-            partial: true,
-            local: true,
-            platforms: failures.map((failure) => failure.platform),
-            message,
-            status
-        }
-    }
-
-    try {
-        const req = await fetchWAuth(store, `${API_BASE}/web3-post`, {
-            method: 'POST',
-            body: JSON.stringify(sendData)
-        })
-        const data = await req.json()
-        if (!req.ok) {
-            console.error('Error submitting post: ', req.statusText)
-            const status = data?.status
-            if (!status) return null
-            const failed = [] as string[]
-            const statusPlatforms = Object.entries(status)
-            for (const [key, value] of statusPlatforms) {
-                if (!(value as { ok: boolean })?.ok) {
-                    failed.push(key)
-                }
-            }
-
-            if (failed.length === statusPlatforms.length) return null
-
-            retryPost({ taskId: data.taskId, store })
-            return {
-                error: true,
-                partial: true,
-                platforms: failed
-            }
-        }
-        return data
-    } catch (e) {
-        console.error('Submit Post: ', e)
-        return null
+    const failures = results.filter((result) => !result.ok)
+    if (!failures.length) return { status }
+    const successes = results.length - failures.length
+    const message = failures.map((failure) => `${failure.platform}: ${failure.message}`).join('; ')
+    if (!successes) return { error: true, message, status }
+    return {
+        error: true,
+        partial: true,
+        local: true,
+        platforms: failures.map((failure) => failure.platform),
+        message,
+        status
     }
 }
 
@@ -128,13 +92,17 @@ export const submitThread = async ({
     }
 }
 ) => {
-    if (sendData.platforms.length && sendData.platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
-        const status: Record<string, { ok: boolean; postedCount?: number; message?: string }> = {}
-        await Promise.all(sendData.platforms.map(async (platform) => {
+    if (!sendData.platforms.length) return { error: true, message: 'Select at least one platform to post.' }
+    if (!sendData.platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
+        return { error: true, message: 'One or more selected platforms are not supported for local posting.' }
+    }
+
+    const status: Record<string, { ok: boolean; postedCount?: number; message?: string }> = {}
+    await Promise.all(sendData.platforms.map(async (platform) => {
             let postedCount = 0
             let blueskyRoot: { uri: string; cid: string } | undefined
             let blueskyParent: { uri: string; cid: string } | undefined
-            let twitterParent: string | undefined
+            let lensParent: string | undefined
             try {
                 for (const post of sendData.posts) {
                     if (platform === 'bsky') {
@@ -147,13 +115,17 @@ export const submitThread = async ({
                         })
                         blueskyRoot = blueskyRoot ?? result
                         blueskyParent = result
-                    } else if (platform === 'twitter') {
-                        const result = await submitTwitterPost({
+                    } else if (platform === 'lens') {
+                        if (postedCount > 0 && !lensParent) {
+                            throw new Error('Lens confirmed the previous post but did not index it for threading. Check your Lens profile before retrying.')
+                        }
+                        const { submitLensPost } = await import('./lens')
+                        const result = await submitLensPost({
                             content: post.content,
                             media: post.media,
-                            replyTo: twitterParent ?? (postedCount === 0 ? sendData.replyTo?.twitter : undefined)
+                            replyTo: lensParent ?? (postedCount === 0 ? sendData.replyTo?.lens : undefined)
                         })
-                        twitterParent = result.id
+                        lensParent = result.id
                     }
                     postedCount++
                 }
@@ -168,56 +140,19 @@ export const submitThread = async ({
             }
         }))
 
-        const failed = Object.entries(status).filter(([, result]) => !result.ok)
-        if (!failed.length) return { status }
-        const successful = Object.entries(status).filter(([, result]) => result.ok)
-        const message = failed.map(([platform, result]) => `${platform}: ${result.message}`).join('; ')
-        return {
-            error: true,
-            partial: true,
-            local: true,
-            platforms: failed.map(([platform]) => platform),
-            postedCount: Object.values(status).reduce((count, result) => count + (result.postedCount ?? 0), 0),
-            successfulPlatforms: successful.map(([platform]) => platform),
-            message,
-            status
-        }
-    }
-
-    try {
-        const req = await fetchWAuth(store, `${API_BASE}/web3-post/thread`, {
-            method: 'POST',
-            body: JSON.stringify(sendData)
-        })
-        const data = await req.json()
-        if (!req.ok) {
-            if (data?.message.toLowerCase().includes('balance') || data?.message.toLowerCase().includes('insufficient')) {
-                return { error: true, insufficientError: true }
-            }
-            console.error('Error submitting post: ', req.statusText)
-            const status = data?.status
-            if (!status) return null
-            const failed = [] as string[]
-            const statusPlatforms = Object.entries(status)
-            for (const [key, value] of statusPlatforms) {
-                if (!(value as { ok: boolean })?.ok) {
-                    failed.push(key)
-                }
-            }
-
-            if (failed.length === statusPlatforms.length) return null
-
-            retryPost({ taskId: data.taskId, store })
-            return {
-                error: true,
-                partial: true,
-                platforms: failed
-            }
-        }
-        return data
-    } catch (e) {
-        console.error('Submit Post: ', e)
-        return null
+    const failed = Object.entries(status).filter(([, result]) => !result.ok)
+    if (!failed.length) return { status }
+    const successful = Object.entries(status).filter(([, result]) => result.ok)
+    const message = failed.map(([platform, result]) => `${platform}: ${result.message}`).join('; ')
+    return {
+        error: true,
+        partial: true,
+        local: true,
+        platforms: failed.map(([platform]) => platform),
+        postedCount: Object.values(status).reduce((count, result) => count + (result.postedCount ?? 0), 0),
+        successfulPlatforms: successful.map(([platform]) => platform),
+        message,
+        status
     }
 }
 
@@ -237,23 +172,6 @@ export const deletePost = async ({
         return await req.json()
     } catch (e) {
         console.error('Delete Post: ', e)
-        return null
-    }
-}
-
-const retryPost = async ({ taskId, store }: {
-    store: IMainStore
-        taskId: string
-    }) => {
-    try {
-        const req = await fetchWAuth(store, `${API_BASE}/web3-post/${taskId}`, {
-            method: 'POST',
-            body: JSON.stringify({})
-        })
-        if (!req.ok) throw new Error('Error retrying post' + req.statusText)
-        return await req.json()
-    } catch (e) {
-        console.error('Retry Post: ', e)
         return null
     }
 }
@@ -291,12 +209,8 @@ export const makeSendData = (
         platforms: postPlatforms ? postPlatforms : undefined,
         media: media.map((media: Record<string, unknown>) => {
             const ret = {} as Record<string, unknown>
-            if (media.farcaster) ret['farcaster'] = media.farcaster
-            if (media.twitter) ret['twitter'] = media.twitter
             if (media.lens) ret['lens'] = media.lens
             if (media.bsky) ret['bsky'] = media.bsky
-            if (media.threads) ret['threads'] = media.threads
-            if (media.mastodon) ret['mastodon'] = media.mastodon
             return ret
         }),
     } as ISendPostData;
@@ -662,11 +576,7 @@ export const sendThread = async ({
 
     if (result && !result.error) {
         stackAlertSuccess && stackAlertSuccess("Thread sent!");
-    } else if (result?.error && result.insufficientError) {
-        showError && showError("Insufficient yup balance to access sending threads feature");
-        return false
-    }
-    else if (result?.local && result.partial) {
+    } else if (result?.local && result.partial) {
         if (result.postedCount) {
             stackAlertWarning && stackAlertWarning(
                 `Some thread entries were posted before an error. Do not retry the whole thread or you may duplicate those posts. ${result.message}`

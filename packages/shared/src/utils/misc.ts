@@ -104,7 +104,7 @@ export const openLink = (url: string) => {
 }
 export const isValidAddress = (addr: string) => addr.match(/0x[0-9a-f]{40}/i) !== null
 
-export const makeRandomPreview = (remote = false) => remote ? `https://yup-live.pages.dev/picsum/${Math.floor(Math.random() * 99)}.webp` : `/picsum/${Math.floor(Math.random() * 99)}.webp`;
+export const makeRandomPreview = (remote = false) => remote ? `https://crosspost.pages.dev/picsum/${Math.floor(Math.random() * 99)}.webp` : `/picsum/${Math.floor(Math.random() * 99)}.webp`;
 
 export const isImage = (url: string, images: string[]) => {
   if (url.includes('data:image')) return true

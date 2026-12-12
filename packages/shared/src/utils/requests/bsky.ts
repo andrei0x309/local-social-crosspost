@@ -1,11 +1,13 @@
 import type { IMainStore } from '../../types/store'
 import type { TPlatform } from '../../types/web3-posting'
 import type { Ref } from 'vue'
+import { getStoredLensAccount } from './local-posting-storage'
 
 export const BLUESKY_SERVICE_URL = 'https://bsky.social'
-const LOCAL_ACCOUNTS_KEY = 'yup-live.local-posting-accounts'
+const LOCAL_ACCOUNTS_KEY = 'localcrosspost.local-posting-accounts'
+const PREVIOUS_LOCAL_ACCOUNTS_KEY = 'yup-live.local-posting-accounts'
 
-export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'twitter']
+export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens']
 
 interface BlueskySession {
     did: string
@@ -38,16 +40,25 @@ class BlueskyApiError extends Error {
 
 const readLocalAccounts = (): LocalPostingAccounts => {
     const stored = localStorage.getItem(LOCAL_ACCOUNTS_KEY)
-    if (!stored) return {}
-    return JSON.parse(stored) as LocalPostingAccounts
+    const previousStored = stored === null
+        ? localStorage.getItem(PREVIOUS_LOCAL_ACCOUNTS_KEY)
+        : null
+    const parsed = JSON.parse(stored ?? previousStored ?? '{}') as LocalPostingAccounts
+    const accounts: LocalPostingAccounts = parsed.bsky ? { bsky: parsed.bsky } : {}
+    if (previousStored !== null || Object.keys(parsed).some((platform) => platform !== 'bsky')) {
+        saveLocalAccounts(accounts)
+    }
+    return accounts
 }
 
 const saveLocalAccounts = (accounts: LocalPostingAccounts) => {
     if (Object.keys(accounts).length === 0) {
         localStorage.removeItem(LOCAL_ACCOUNTS_KEY)
+        localStorage.removeItem(PREVIOUS_LOCAL_ACCOUNTS_KEY)
         return
     }
     localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts))
+    localStorage.removeItem(PREVIOUS_LOCAL_ACCOUNTS_KEY)
 }
 
 const readSession = () => {
@@ -66,23 +77,20 @@ const writeSession = (session: BlueskySession) => {
 
 export const restoreLocalPostingConnections = (store: IMainStore) => {
     try {
-        const accounts = readLocalAccounts() as LocalPostingAccounts & {
-            twitter?: { accessToken?: string; refreshToken?: string }
-        }
+        const accounts = readLocalAccounts()
         const connected = !!accounts.bsky
+        const lensConnected = Boolean(getStoredLensAccount())
         store.userData.connected = {
             farcaster: false,
-            lens: false,
+            lens: lensConnected,
             threads: false,
             mastodon: false,
             ...store.userData.connected,
-            bsky: connected,
-            twitter: !!accounts.twitter?.accessToken && !!accounts.twitter.refreshToken
+            bsky: connected
         }
     } catch (error) {
         console.error('Restore local posting accounts:', error)
         if (store.userData.connected) store.userData.connected.bsky = false
-        if (store.userData.connected) store.userData.connected.twitter = false
     }
 }
 

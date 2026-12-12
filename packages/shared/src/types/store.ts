@@ -10,7 +10,6 @@ export interface IStoreUserData {
   fid: string
   connected?: {
     farcaster: boolean
-    twitter: boolean
     lens: boolean
     bsky: boolean
     threads: boolean
@@ -19,7 +18,6 @@ export interface IStoreUserData {
   bio?: string
   fullname?: string
   isOwner?: boolean
-  isTwitterBlue: boolean
 }
 
 export interface IMainStore {

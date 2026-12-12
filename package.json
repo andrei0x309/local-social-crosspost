@@ -1,5 +1,5 @@
 {
-  "name": "yup-live-turbo",
+  "name": "localcrosspost",
   "version": "0.0.0",
   "private": true,
   "packageManager": "bun@1.4.3",
@@ -9,19 +9,16 @@
   ],
   "scripts": {
     "build:all": "turbo run build",
-    "build": "turbo run build --filter=yup-live",
-    "dev": "turbo run dev --filter=yup-live",
+    "build": "turbo run build --filter=web",
+    "dev": "turbo run dev --filter=web",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\""
   },
   "devDependencies": {
-    "turbo": "^1.13.4"
+    "turbo": "^2.11.14"
   },
   "engines": {
-    "node": ">=16.0.0"
-  },
-  "dependencies": {
-    "wrangler": "^3.114.17"
+    "node": ">=20.19.0"
   },
   "patchedDependencies": {
     "send-intent@7.0.0": "patches/send-intent@7.0.0.patch"
