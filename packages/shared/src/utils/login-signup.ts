@@ -25,6 +25,7 @@ type TloginMap = {
         farcaster: boolean
         twitter: boolean
         lens: boolean
+        x?: boolean
         bsky: boolean
         threads: boolean
         mastodon: boolean

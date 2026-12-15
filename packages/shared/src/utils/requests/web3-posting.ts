@@ -3,10 +3,11 @@ import { fetchWAuth } from '../auth';
 import type { IMainStore } from '../../types/store';
 import type { Ref } from 'vue';
 import { LOCAL_POSTING_PLATFORMS, restoreLocalPostingConnections, submitBlueskyPost } from './bsky';
+import { submitBufferPost, submitBufferThread } from './buffer';
 
 export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
-export const PLATFORMS: TPlatform[] = ["bsky", "lens"];
+export const PLATFORMS: TPlatform[] = ["bsky", "lens", "x"];
 
 export const mediaUpload = async (
     _store: IMainStore,
@@ -14,6 +15,9 @@ export const mediaUpload = async (
     file: File
 ): Promise<Partial<Record<TPlatform, File>>> => {
     if (!platforms.length) throw new Error('Select at least one platform before adding media.')
+    if (platforms.includes('x')) {
+        throw new Error('Buffer X posting does not accept local image uploads yet. Remove X from the selection to add an image.')
+    }
     if (!platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
         throw new Error('One or more selected platforms do not support local media uploads.')
     }
@@ -56,6 +60,17 @@ export const submitPost = async ({
                         replyTo: sendData.replyTo?.lens
                     })
                     status[platform] = { ok: true, id: post.id ?? post.hash }
+                } else if (platform === 'x') {
+                    if (sendData.replyTo?.x) {
+                        throw new Error('Buffer X reply posting is not supported yet.')
+                    }
+                    const post = await submitBufferPost({
+                        content: sendData.content,
+                        media: sendData.media.map((media) => ({
+                            x: media.x ?? media.bsky ?? media.lens
+                        }))
+                    })
+                    status[platform] = { ok: true, id: post.id }
                 }
                 return { platform, ok: true }
             } catch (error) {
@@ -104,6 +119,22 @@ export const submitThread = async ({
             let blueskyParent: { uri: string; cid: string } | undefined
             let lensParent: string | undefined
             try {
+                if (platform === 'x') {
+                    if (sendData.replyTo?.x) {
+                        throw new Error('Buffer X reply threads are not supported yet.')
+                    }
+                    await submitBufferThread({
+                        posts: sendData.posts.map((post) => ({
+                            content: post.content,
+                            media: post.media.map((media) => ({
+                                x: media.x ?? media.bsky ?? media.lens
+                            }))
+                        }))
+                    })
+                    postedCount = sendData.posts.length
+                    status[platform] = { ok: true, postedCount }
+                    return
+                }
                 for (const post of sendData.posts) {
                     if (platform === 'bsky') {
                         const result = await submitBlueskyPost({
@@ -211,6 +242,7 @@ export const makeSendData = (
             const ret = {} as Record<string, unknown>
             if (media.lens) ret['lens'] = media.lens
             if (media.bsky) ret['bsky'] = media.bsky
+            if (media.x) ret['x'] = media.x
             return ret
         }),
     } as ISendPostData;

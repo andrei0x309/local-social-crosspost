@@ -99,6 +99,7 @@ export const createUserData = async (userId: string, refreshWeight = false) => {
         farcaster: false,
         twitter: false,
         lens: false,
+        x: false,
         bsky: false,
         threads: false
       }
@@ -305,6 +306,7 @@ export const getConnected = async (store: IMainStore, account: string, address?:
         farcaster: false,
         twitter: false,
         lens: false,
+        x: false,
         bsky: false,
         threads: false
       }
@@ -329,17 +331,17 @@ export const getConnected = async (store: IMainStore, account: string, address?:
 }
 
 export const setConnected = (store: IMainStore, platform: TPlatform, value: boolean) => {
-  if (!store.userData.connected) {
-    store.userData.connected = {
-      farcaster: false,
-      twitter: false,
-      lens: false,
-      bsky: false,
-      threads: false,
-      mastodon: false
-    }
+  const connected = store.userData.connected ?? {
+    farcaster: false,
+    twitter: false,
+    lens: false,
+    x: false,
+    bsky: false,
+    threads: false,
+    mastodon: false
   }
-  store.userData.connected[platform] = value
+  connected[platform] = value
+  store.userData.connected = connected
   localStorage.setItem('connected', JSON.stringify(store.userData.connected))
 }
 

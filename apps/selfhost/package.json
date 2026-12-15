@@ -1,0 +1,30 @@
+{
+  "name": "selfhost",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 0.0.0.0",
+    "build": "nuxt build",
+    "preview": "nuxt preview",
+    "start": "node .output/server/index.mjs",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:push": "drizzle-kit push --config=drizzle.config.ts"
+  },
+  "dependencies": {
+    "@iconify-json/simple-icons": "^1.2.107",
+    "@lens-chain/sdk": "^1.0.3",
+    "@lens-chain/storage-client": "^1.0.6",
+    "@lens-protocol/metadata": "^2.1.0",
+    "@libsql/client": "^0.18.0",
+    "@nuxt/ui": "^4.13.2",
+    "drizzle-orm": "^0.45.4",
+    "nuxt": "^4.7.1",
+    "postgres": "^4.3.0",
+    "shared": "*",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "drizzle-kit": "^0.31.8"
+  }
+}

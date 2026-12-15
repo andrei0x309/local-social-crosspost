@@ -9,8 +9,9 @@
   ],
   "scripts": {
     "build:all": "turbo run build",
-    "build": "turbo run build --filter=web",
-    "dev": "turbo run dev --filter=web",
+    "build": "turbo run build --filter=selfhost",
+    "dev": "turbo run dev --filter=selfhost",
+    "build:mobile": "turbo run build --filter=mobile",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\""
   },

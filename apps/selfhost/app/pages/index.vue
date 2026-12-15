@@ -1,0 +1,569 @@
+<script setup lang="ts">
+import type { LensAccountChoices, LensAvailableAccount } from '../../../../packages/shared/src/utils/requests/lens'
+
+type AuthUser = {
+  id: string
+  username: string
+  role: string
+}
+
+type UserSummary = AuthUser & {
+  createdAt: string
+}
+
+type ConnectionSummary = {
+  id: string
+  platform: string
+  updatedAt: string
+  metadata: {
+    handle?: string
+    did?: string
+    accountAddress?: string
+    walletAddress?: string
+    accountHandle?: string
+    accountName?: string
+    accountAvatarUrl?: string
+    channels?: Array<{
+      id: string
+      name: string
+      displayName?: string | null
+      organizationId: string
+    }>
+    selectedChannelId?: string
+    channelsCachedAt?: number
+  }
+}
+
+const { data: authState, refresh: refreshAuth } = await useFetch<{
+  registrationOpen: boolean
+  user: AuthUser | null
+}>('/api/auth/state')
+const { data: connections, refresh: refreshConnections } = await useFetch<ConnectionSummary[]>('/api/connections', {
+  immediate: false,
+  watch: false
+})
+
+const authMode = ref<'login' | 'register'>('login')
+const authForm = reactive({ username: '', password: '' })
+const authError = ref('')
+const authBusy = ref(false)
+const activeTab = ref<'connections' | 'compose'>('connections')
+const adminForm = reactive({ username: '', password: '' })
+const adminError = ref('')
+const adminBusy = ref(false)
+const blueskyForm = reactive({ identifier: '', appPassword: '' })
+const bufferApiKey = ref('')
+const lensChoices = ref<LensAccountChoices>()
+const lensError = ref('')
+const connectionError = ref('')
+const connectionBusy = ref('')
+const postText = ref('')
+const mediaFiles = ref<File[]>([])
+const selectedPlatforms = ref<string[]>([])
+const postBusy = ref(false)
+const postError = ref('')
+const postResults = ref<Array<{ platform: string; ok: boolean; error?: string; post?: { uri?: string; id?: string; hash?: string } }>>([])
+const { data: users, refresh: refreshUsers } = await useFetch<UserSummary[]>('/api/admin/users', {
+  immediate: false,
+  watch: false
+})
+
+watchEffect(() => {
+  if (authState.value?.registrationOpen) authMode.value = 'register'
+})
+
+const isConnected = (platform: string) =>
+  connections.value?.some((connection) => connection.platform === platform) ?? false
+
+const connectionFor = (platform: string) =>
+  connections.value?.find((connection) => connection.platform === platform)
+
+watch(() => authState.value?.user?.id, (userId) => {
+  if (userId) refreshConnections()
+  else connections.value = undefined
+}, { immediate: true })
+
+const submitAuth = async () => {
+  authBusy.value = true
+  authError.value = ''
+  try {
+    await $fetch(`/api/auth/${authMode.value}`, {
+      method: 'POST',
+      body: authForm
+    })
+    authForm.password = ''
+    await refreshAuth()
+  } catch (error) {
+    authError.value = error instanceof Error ? error.message : 'Unable to sign in.'
+  } finally {
+    authBusy.value = false
+  }
+}
+
+const connectBluesky = async () => {
+  connectionBusy.value = 'bsky'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/bsky', { method: 'POST', body: blueskyForm })
+    blueskyForm.appPassword = ''
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to connect Bluesky.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const connectBuffer = async () => {
+  connectionBusy.value = 'buffer'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/buffer', { method: 'POST', body: { apiKey: bufferApiKey.value } })
+    bufferApiKey.value = ''
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to connect Buffer.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const changeBufferChannel = async (event: Event) => {
+  const channelId = (event.target as HTMLSelectElement).value
+  if (!channelId) return
+  connectionBusy.value = 'buffer'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/buffer/channel', { method: 'POST', body: { channelId } })
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to select the X channel.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const refreshBuffer = async () => {
+  connectionBusy.value = 'buffer'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/buffer/refresh', { method: 'POST' })
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to refresh Buffer channels.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const beginLensConnect = async () => {
+  connectionBusy.value = 'lens'
+  lensError.value = ''
+  try {
+    const lens = await import('../../../../packages/shared/src/utils/requests/lens')
+    lensChoices.value = await lens.getLensAccounts()
+  } catch (error) {
+    lensError.value = error instanceof Error ? error.message : 'Unable to connect a Lens wallet.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const connectLensAccount = async (account: LensAvailableAccount) => {
+  if (!lensChoices.value) return
+  connectionBusy.value = 'lens'
+  lensError.value = ''
+  try {
+    const lens = await import('../../../../packages/shared/src/utils/requests/lens')
+    const storage = await import('../../../../packages/shared/src/utils/requests/local-posting-storage')
+    const store = {
+      theme: 'light',
+      userData: {
+        account: '',
+        signature: '',
+        address: '',
+        authToken: '',
+        avatar: '',
+        weight: 0,
+        fid: '',
+        connected: {
+          farcaster: false,
+          lens: false,
+          bsky: false,
+          threads: false,
+          mastodon: false
+        }
+      },
+      $subscribe: () => () => undefined
+    }
+    await lens.connectLens(store, lensChoices.value.walletAddress, account)
+    const session = storage.getStoredLensAuthSession()
+    if (!session) throw new Error('Lens did not create an authentication session.')
+    await $fetch('/api/connections/lens', { method: 'POST', body: session })
+    storage.clearLensAuthSession()
+    lensChoices.value = undefined
+    await refreshConnections()
+  } catch (error) {
+    lensError.value = error instanceof Error ? error.message : 'Unable to save the Lens connection.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const disconnect = async (platform: string) => {
+  connectionBusy.value = platform
+  connectionError.value = ''
+  try {
+    await $fetch(`/api/connections/${platform}`, { method: 'DELETE' })
+    selectedPlatforms.value = selectedPlatforms.value.filter((selected) => selected !== platform)
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to remove the connection.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const publishPost = async () => {
+  postBusy.value = true
+  postError.value = ''
+  postResults.value = []
+  try {
+    const body = new FormData()
+    body.append('text', postText.value)
+    selectedPlatforms.value.forEach((platform) => body.append('platforms', platform))
+    mediaFiles.value.forEach((file) => body.append('media', file))
+    const response = await $fetch<{ results: typeof postResults.value }>('/api/posts', {
+      method: 'POST',
+      body
+    })
+    postResults.value = response.results
+    if (response.results.every(({ ok }) => ok)) {
+      postText.value = ''
+      mediaFiles.value = []
+    }
+  } catch (error) {
+    postError.value = error instanceof Error ? error.message : 'Unable to publish the post.'
+  } finally {
+    postBusy.value = false
+  }
+}
+
+const addMediaFiles = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  if (files.length > 10) {
+    postError.value = 'Attach no more than 10 files.'
+    input.value = ''
+    return
+  }
+  if (files.some((file) => file.size > 100 * 1024 * 1024)) {
+    postError.value = 'Each file must be 100 MB or smaller.'
+    input.value = ''
+    return
+  }
+  mediaFiles.value = files
+  postError.value = ''
+}
+
+const shortAddress = (address?: string) =>
+  address ? `${address.slice(0, 4)}...${address.slice(-4)}` : ''
+
+const removeMediaFile = (index: number) => {
+  mediaFiles.value = mediaFiles.value.filter((_, fileIndex) => fileIndex !== index)
+}
+
+const signOut = async () => {
+  await $fetch('/api/auth/logout', { method: 'POST' })
+  await refreshAuth()
+  activeTab.value = 'connections'
+}
+
+const createUser = async () => {
+  adminBusy.value = true
+  adminError.value = ''
+  try {
+    await $fetch('/api/admin/users', { method: 'POST', body: adminForm })
+    adminForm.username = ''
+    adminForm.password = ''
+    await refreshUsers()
+  } catch (error) {
+    adminError.value = error instanceof Error ? error.message : 'Unable to create the account.'
+  } finally {
+    adminBusy.value = false
+  }
+}
+
+watch(() => authState.value?.user?.role, (role) => {
+  if (role === 'admin') refreshUsers()
+}, { immediate: true })
+</script>
+
+<template>
+  <main class="page-shell">
+    <header class="mb-10 grid items-center gap-4 lg:grid-cols-[1fr_auto_1fr]">
+      <span class="hidden lg:block" aria-hidden="true"></span>
+      <NuxtLink to="/" class="flex items-center justify-center gap-3 no-underline">
+        <img :src="'/logo.png'" alt="" class="size-12 shrink-0 rounded-2xl object-cover">
+        <span class="text-center sm:text-left">
+          <strong class="block text-lg leading-tight text-slate-950">LocalCrosspost</strong>
+          <span class="block text-sm text-slate-500">Your accounts. Your posts. Your server.</span>
+        </span>
+      </NuxtLink>
+      <div class="flex items-center justify-center gap-3 lg:justify-end">
+        <UColorModeSwitch label="Dark mode" color="neutral" size="sm" />
+        <UButton
+          v-if="authState?.user"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-log-out"
+          class="whitespace-nowrap"
+          @click="signOut"
+        >
+          Sign out
+        </UButton>
+      </div>
+    </header>
+
+    <section v-if="!authState?.user" class="surface mx-auto max-w-lg p-7 sm:p-9">
+      <p class="mb-2 text-sm font-semibold uppercase tracking-wide text-indigo-600">
+        {{ authMode === 'register' ? 'Initial setup' : 'Welcome back' }}
+      </p>
+      <h1 class="text-2xl font-bold text-slate-950">
+        {{ authMode === 'register' ? 'Create the administrator account' : 'Sign in to your workspace' }}
+      </h1>
+      <p class="muted mt-2 text-sm">
+        {{ authMode === 'register'
+          ? 'Public registration closes permanently after this first account is created.'
+          : 'Your connections and credentials stay on this server.' }}
+      </p>
+      <form class="mt-7 space-y-4" @submit.prevent="submitAuth">
+        <label class="block text-sm font-medium text-slate-700">
+          Username
+          <UInput v-model="authForm.username" class="mt-1.5 w-full" autocomplete="username" required minlength="3" maxlength="32" />
+        </label>
+        <label class="block text-sm font-medium text-slate-700">
+          Password
+          <UInput
+            v-model="authForm.password"
+            class="mt-1.5 w-full"
+            type="password"
+            :autocomplete="authMode === 'register' ? 'new-password' : 'current-password'"
+            required
+            minlength="12"
+            maxlength="256"
+          />
+          <span class="muted mt-1 block text-xs">Use at least 12 characters.</span>
+        </label>
+        <p v-if="authError" role="alert" class="text-sm text-red-600">{{ authError }}</p>
+        <UButton type="submit" block :loading="authBusy">
+          {{ authMode === 'register' ? 'Create administrator' : 'Sign in' }}
+        </UButton>
+      </form>
+    </section>
+
+    <template v-else>
+      <section class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-indigo-600">Private workspace</p>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Good to see you, {{ authState.user.username }}</h1>
+          <p class="muted mt-2">Manage your social connections and publish from one place.</p>
+        </div>
+        <div class="workspace-tabs flex rounded-xl bg-slate-200/70 p-1" role="tablist" aria-label="Workspace sections">
+          <button
+            class="rounded-lg px-4 py-2 text-sm font-semibold transition"
+            :class="activeTab === 'connections' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600'"
+            role="tab"
+            :aria-selected="activeTab === 'connections'"
+            @click="activeTab = 'connections'"
+          >
+            Connections
+          </button>
+          <button
+            class="rounded-lg px-4 py-2 text-sm font-semibold transition"
+            :class="activeTab === 'compose' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600'"
+            role="tab"
+            :aria-selected="activeTab === 'compose'"
+            @click="activeTab = 'compose'"
+          >
+            Create post
+          </button>
+        </div>
+      </section>
+
+      <section v-if="activeTab === 'connections'" class="space-y-6">
+        <p v-if="connectionError" role="alert" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {{ connectionError }}
+        </p>
+        <div class="grid gap-4 md:grid-cols-3">
+          <article class="surface flex flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+                <UIcon name="simple-icons:bluesky" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Bluesky</h2>
+            </div>
+            <p class="muted mt-4 text-sm">
+              {{ isConnected('bsky') ? `Connected as @${connectionFor('bsky')?.metadata.handle}` : 'Use a Bluesky app password; your account password is never needed.' }}
+            </p>
+            <form v-if="!isConnected('bsky')" class="mt-4 space-y-3" @submit.prevent="connectBluesky">
+              <UInput v-model="blueskyForm.identifier" class="w-full" placeholder="Handle or email" autocomplete="username" required />
+              <UInput v-model="blueskyForm.appPassword" class="w-full" placeholder="App password" type="password" autocomplete="new-password" required />
+              <UButton type="submit" block :loading="connectionBusy === 'bsky'">Connect Bluesky</UButton>
+            </form>
+            <UButton v-else class="mt-4" color="neutral" variant="outline" :loading="connectionBusy === 'bsky'" @click="disconnect('bsky')">
+              Disconnect
+            </UButton>
+          </article>
+          <article class="surface flex flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+                <UIcon name="simple-icons:x" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">X via Buffer</h2>
+            </div>
+            <p class="muted mt-4 text-sm">
+              {{ isConnected('buffer') ? 'Connected. Channel discovery is cached until you refresh.' : 'Connect Buffer with your API key, then choose an X channel.' }}
+            </p>
+            <form v-if="!isConnected('buffer')" class="mt-4 space-y-3" @submit.prevent="connectBuffer">
+              <UInput v-model="bufferApiKey" class="w-full" placeholder="Buffer API key" type="password" autocomplete="new-password" required />
+              <UButton type="submit" block :loading="connectionBusy === 'buffer'">Connect Buffer</UButton>
+            </form>
+            <div v-else class="mt-4 space-y-3">
+              <select
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                :value="connectionFor('buffer')?.metadata.selectedChannelId"
+                :disabled="connectionBusy === 'buffer'"
+                aria-label="Select X channel"
+                @change="changeBufferChannel"
+              >
+                <option v-for="channel in connectionFor('buffer')?.metadata.channels || []" :key="channel.id" :value="channel.id">
+                  {{ channel.displayName || channel.name }}
+                </option>
+              </select>
+              <p class="muted text-xs">
+                Cached {{ connectionFor('buffer')?.metadata.channelsCachedAt
+                  ? new Date(connectionFor('buffer')!.metadata.channelsCachedAt!).toLocaleString()
+                  : 'channel list' }}
+              </p>
+              <div class="flex gap-2">
+                <UButton class="flex-1" color="neutral" variant="outline" :loading="connectionBusy === 'buffer'" @click="refreshBuffer">Refresh channels</UButton>
+                <UButton color="neutral" variant="outline" :loading="connectionBusy === 'buffer'" @click="disconnect('buffer')">Disconnect</UButton>
+              </div>
+            </div>
+          </article>
+          <article class="surface flex flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+                <UIcon name="simple-icons:lens" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Lens</h2>
+            </div>
+            <p class="muted mt-4 flex-1 text-sm">
+              {{ isConnected('lens')
+                ? (connectionFor('lens')?.metadata.accountHandle || connectionFor('lens')?.metadata.accountName || shortAddress(connectionFor('lens')?.metadata.accountAddress))
+                : "Sign in with your wallet. LocalCrosspost uses Palus's Lens app ID and enables Signless." }}
+            </p>
+            <p v-if="isConnected('lens')" class="muted mt-1 text-xs">
+              {{ shortAddress(connectionFor('lens')?.metadata.accountAddress) }}
+            </p>
+            <div v-if="isConnected('lens')" class="mt-4">
+              <UButton color="neutral" variant="outline" :loading="connectionBusy === 'lens'" @click="disconnect('lens')">
+                Disconnect
+              </UButton>
+            </div>
+            <div v-else-if="lensChoices" class="mt-4 space-y-2">
+              <button
+                v-for="account in lensChoices.accounts"
+                :key="account.address"
+                type="button"
+                class="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-indigo-400"
+                :disabled="connectionBusy === 'lens'"
+                @click="connectLensAccount(account)"
+              >
+                <img v-if="account.avatarUrl" :src="account.avatarUrl" alt="" class="size-9 rounded-full object-cover">
+                <span v-else class="flex size-9 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold">
+                  {{ (account.handle || account.name || 'L').slice(0, 1).toUpperCase() }}
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-semibold text-slate-800">{{ account.handle || account.name || shortAddress(account.address) }}</span>
+                  <span class="block text-xs text-slate-500">{{ shortAddress(account.address) }}</span>
+                </span>
+                <UIcon name="i-lucide-arrow-right" class="size-4 text-slate-400" />
+              </button>
+              <UButton class="w-full" color="neutral" variant="outline" :disabled="connectionBusy === 'lens'" @click="lensChoices = undefined">
+                Cancel
+              </UButton>
+            </div>
+            <UButton v-else class="mt-4" color="neutral" variant="outline" :loading="connectionBusy === 'lens'" @click="beginLensConnect">
+              Connect Lens
+            </UButton>
+            <p v-if="lensError" role="alert" class="mt-3 text-sm text-red-600">{{ lensError }}</p>
+          </article>
+        </div>
+
+        <section v-if="authState.user.role === 'admin'" class="surface p-6">
+          <div class="mb-5">
+            <h2 class="text-lg font-semibold text-slate-950">Manage users</h2>
+            <p class="muted mt-1 text-sm">Create accounts for people who can access this instance.</p>
+          </div>
+          <form class="grid gap-3 md:grid-cols-[1fr_1fr_auto]" @submit.prevent="createUser">
+            <UInput v-model="adminForm.username" placeholder="Username" autocomplete="off" required minlength="3" maxlength="32" />
+            <UInput v-model="adminForm.password" placeholder="Temporary password (12+ characters)" type="password" autocomplete="new-password" required minlength="12" maxlength="256" />
+            <UButton type="submit" :loading="adminBusy">Create user</UButton>
+          </form>
+          <p v-if="adminError" role="alert" class="mt-3 text-sm text-red-600">{{ adminError }}</p>
+          <div v-if="users?.length" class="mt-6 divide-y divide-slate-100">
+            <div v-for="user in users" :key="user.id" class="flex items-center justify-between py-3 text-sm">
+              <span class="font-medium text-slate-800">{{ user.username }}</span>
+              <span class="text-slate-500">{{ user.role }}</span>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section v-else class="surface mx-auto max-w-3xl p-6 sm:p-8">
+        <div class="mb-6">
+          <h2 class="text-xl font-semibold text-slate-950">Compose a post</h2>
+          <p class="muted mt-1 text-sm">Choose the connected platforms where you want to publish.</p>
+        </div>
+        <UTextarea v-model="postText" class="w-full" :rows="7" placeholder="What would you like to share?" />
+        <div class="mt-5 flex flex-wrap gap-4">
+          <label v-for="platform in [
+            { id: 'bsky', name: 'Bluesky' },
+            { id: 'buffer', name: 'X via Buffer' },
+            { id: 'lens', name: 'Lens' }
+          ]" :key="platform.id" class="flex items-center gap-2 text-sm text-slate-700">
+            <input v-model="selectedPlatforms" type="checkbox" :value="platform.id" :disabled="!isConnected(platform.id)" class="size-4 accent-indigo-600">
+            {{ platform.name }}
+            <span v-if="!isConnected(platform.id)" class="text-xs text-slate-400">(not connected)</span>
+          </label>
+        </div>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
+          <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-indigo-700 hover:text-indigo-900">
+            <UIcon name="i-lucide-paperclip" class="size-4" />
+            Attach media
+            <input class="sr-only" type="file" accept="image/*,video/*,.pdf" multiple @change="addMediaFiles">
+          </label>
+          <UButton :loading="postBusy" :disabled="!postText.trim() || !selectedPlatforms.length" @click="publishPost">Publish</UButton>
+        </div>
+        <ul v-if="mediaFiles.length" class="mt-4 space-y-2">
+          <li v-for="(file, index) in mediaFiles" :key="`${file.name}-${index}`" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
+            <span class="truncate text-slate-700">{{ file.name }} <span class="text-slate-400">({{ Math.ceil(file.size / 1024) }} KB)</span></span>
+            <button type="button" class="ml-3 text-slate-500 hover:text-red-600" :aria-label="`Remove ${file.name}`" @click="removeMediaFile(index)">
+              <UIcon name="i-lucide-x" class="size-4" />
+            </button>
+          </li>
+        </ul>
+        <p v-if="postError" role="alert" class="mt-4 text-sm text-red-600">{{ postError }}</p>
+        <div v-if="postResults.length" class="mt-5 space-y-2" aria-live="polite">
+          <p v-for="result in postResults" :key="result.platform" class="rounded-lg p-3 text-sm"
+             :class="result.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'">
+            {{ result.platform === 'bsky' ? 'Bluesky' : result.platform === 'buffer' ? 'X via Buffer' : 'Lens' }}:
+            {{ result.ok ? 'Post published.' : result.error }}
+          </p>
+        </div>
+      </section>
+    </template>
+  </main>
+</template>

@@ -1,0 +1,17 @@
+.git
+**/.env
+**/.env.*
+!**/.env.example
+.nuxt
+.output
+node_modules
+**/node_modules
+**/dist
+**/.nuxt
+**/.output
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/dist
+apps/web/dist
+data
+**/data

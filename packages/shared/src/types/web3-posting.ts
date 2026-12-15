@@ -1,10 +1,11 @@
-export type TPlatform = 'bsky' | 'lens'
+export type TPlatform = 'bsky' | 'lens' | 'x'
 
 export type TMedia = Partial<Record<TPlatform, string | Blob>>
 
 export interface IReplyTo {
     bsky?: string
     lens?: string
+    x?: string
 }
 
 export type TChannel = {

@@ -18,6 +18,7 @@ export interface IUserData {
     farcaster: boolean
     twitter: boolean
     lens: boolean
+    x?: boolean
   }
   actionBars: {
     vote: string

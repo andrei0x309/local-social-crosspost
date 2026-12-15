@@ -2,18 +2,21 @@ import type { IMainStore } from '../../types/store'
 import type { TPlatform } from '../../types/web3-posting'
 import type { Ref } from 'vue'
 import { getStoredLensAccount } from './local-posting-storage'
+import { isBufferConnected } from './buffer'
 
 export const BLUESKY_SERVICE_URL = 'https://bsky.social'
 const LOCAL_ACCOUNTS_KEY = 'localcrosspost.local-posting-accounts'
 const PREVIOUS_LOCAL_ACCOUNTS_KEY = 'yup-live.local-posting-accounts'
 
-export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens']
+export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens', 'x']
 
 interface BlueskySession {
     did: string
     handle: string
     accessJwt: string
     refreshJwt: string
+    identifier?: string
+    appPassword?: string
 }
 
 interface LocalPostingAccounts {
@@ -82,11 +85,12 @@ export const restoreLocalPostingConnections = (store: IMainStore) => {
         const lensConnected = Boolean(getStoredLensAccount())
         store.userData.connected = {
             farcaster: false,
-            lens: lensConnected,
             threads: false,
             mastodon: false,
             ...store.userData.connected,
-            bsky: connected
+            bsky: connected,
+            lens: lensConnected,
+            x: isBufferConnected()
         }
     } catch (error) {
         console.error('Restore local posting accounts:', error)
@@ -110,11 +114,37 @@ const refreshSession = async (session: BlueskySession) => {
         method: 'POST',
         headers: { Authorization: `Bearer ${session.refreshJwt}` }
     })
-    if (!response.ok) throw await responseError(response)
+    if (!response.ok) {
+        const error = await responseError(response)
+        if ([400, 401].includes(error.status) && session.appPassword) {
+            const renewed = await createSession(
+                session.identifier || session.handle,
+                session.appPassword
+            )
+            writeSession(renewed)
+            return renewed
+        }
+        throw error
+    }
     const refreshed = await response.json() as BlueskySession
     const nextSession = { ...session, ...refreshed }
     writeSession(nextSession)
     return nextSession
+}
+
+const createSession = async (identifier: string, appPassword: string): Promise<BlueskySession> => {
+    const response = await fetch(`${BLUESKY_SERVICE_URL}/xrpc/com.atproto.server.createSession`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json;charset=utf-8' },
+        body: JSON.stringify({ identifier, password: appPassword })
+    })
+    if (!response.ok) throw await responseError(response)
+
+    const session = await response.json() as BlueskySession
+    if (!session.did || !session.handle || !session.accessJwt || !session.refreshJwt) {
+        throw new Error('Bluesky returned an incomplete session.')
+    }
+    return { ...session, identifier, appPassword }
 }
 
 const authenticatedRequest = async (path: string, init: RequestInit = {}) => {
@@ -260,22 +290,11 @@ export const connectBlueSky = async ({
     if (isConnectToBsky.value) return
     isConnectToBsky.value = true
     try {
-        const response = await fetch(`${BLUESKY_SERVICE_URL}/xrpc/com.atproto.server.createSession`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json;charset=utf-8' },
-            body: JSON.stringify({ identifier: bskyUser, password: bskyAppPassword })
-        })
-        if (!response.ok) throw await responseError(response)
-
-        const session = await response.json() as BlueskySession
-        if (!session.did || !session.handle || !session.accessJwt || !session.refreshJwt) {
-            throw new Error('Bluesky returned an incomplete session.')
-        }
-
+        const session = await createSession(bskyUser, bskyAppPassword)
         writeSession(session)
         if (store.userData.connected) store.userData.connected.bsky = true
         isConnectedToBsky.value = true
-        stackAlertSuccess(`Connected to Bluesky as @${session.handle}. Session tokens are stored locally (unencrypted); the app password is not saved.`)
+        stackAlertSuccess(`Connected to Bluesky as @${session.handle}. Session tokens and the app password are stored locally (unencrypted).`)
         settingsModal.value = false
         return true
     } catch (error) {

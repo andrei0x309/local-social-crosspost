@@ -31,6 +31,13 @@ export default defineConfig({
         // eslintPlugin(),
         basicSsl()
     ],
+    optimizeDeps: {
+        include: ['json-stable-stringify', '@walletconnect/ethereum-provider'],
+        exclude: [
+            'shared/src/utils/requests/lens',
+            'shared/src/utils/requests/web3-posting'
+        ]
+    },
     build: {
         rollupOptions: {
             // plugins: [nodePolyfills()]
@@ -44,6 +51,13 @@ export default defineConfig({
     server: {
         port: 4875,
         host: true,
-        https: {}
+        https: {},
+        proxy: {
+            '/api/buffer': {
+                target: 'https://api.buffer.com',
+                changeOrigin: true,
+                rewrite: () => '/'
+            }
+        }
     }
 })

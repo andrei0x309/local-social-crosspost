@@ -1,4 +1,4 @@
-import { TPlatform } from "./web3-posting"
+import type { TPlatform } from "./web3-posting"
 
 export interface IStoreUserData {
   account: string
@@ -12,6 +12,8 @@ export interface IStoreUserData {
     farcaster: boolean
     lens: boolean
     bsky: boolean
+    twitter?: boolean
+    x?: boolean
     threads: boolean
     mastodon: boolean
   }

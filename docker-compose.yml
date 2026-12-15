@@ -1,0 +1,19 @@
+name: localcrosspost
+
+services:
+  selfhost:
+    build:
+      context: .
+      dockerfile: apps/selfhost/Dockerfile
+    environment:
+      APP_DATA_DIR: /data
+      DATABASE_URL: ${DATABASE_URL:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+    ports:
+      - "3000:3000"
+    volumes:
+      - localcrosspost-data:/data
+    restart: unless-stopped
+
+volumes:
+  localcrosspost-data:

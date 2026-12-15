@@ -32,6 +32,9 @@ npm-debug.log*
 .turbo
 **/dist/**
 **/node_modules/**
+**/.nuxt/
+**/.output/
+apps/selfhost/data/
 
 # cloudflare
 .wrangler

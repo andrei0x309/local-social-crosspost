@@ -12,7 +12,7 @@
     "android-build": "bun run build && ionic capacitor sync android --prod --no-build",
     "android-open": "ionic capacitor open android",
     "android-res": "cordova-res android --skip-config --copy",
-    "android-res-new": "bunx capacitor-assets generate --android"
+    "android-res-new": "bunx capacitor-assets generate --android --assetPath assets --iconBackgroundColor '#0f172a' --splashBackgroundColor '#0f172a' --splashBackgroundColorDark '#0f172a'"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",

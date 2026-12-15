@@ -25,7 +25,9 @@ const useMainStore = defineStore('main', {
                 authToken: '',
                 connected: {
                     farcaster: false,
-                    lens: false
+                    lens: false,
+                    bsky: false,
+                    x: false
                 },
                 bio: '',
                 fullname: '',

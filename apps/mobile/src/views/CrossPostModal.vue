@@ -34,12 +34,11 @@
                     label-placement="start"
                     @ion-change="updatePostPlatforms"
                   >
-                    <span class="ml-2">{{ platfrom }}</span>
+                    <span class="ml-2">{{ platfrom === "x" ? "X" : platfrom }}</span>
                   </ion-checkbox>
                 </div>
                 <p class="mb-3 text-xs text-gray-500">
-                  Posts are sent directly from this device. Other provider adapters are
-                  not available for local posting yet.
+                  Posts are sent from this device. X posts use the selected Buffer channel.
                 </p>
                 <div class="relative mb-4">
                   <Alert

@@ -1,0 +1,140 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+:root {
+  color-scheme: light;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html {
+  background-color: #f5f7fb;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background-color: #f5f7fb;
+  color: #172033;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.page-shell {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 32px 0 56px;
+}
+
+.surface {
+  border: 1px solid #e1e6ef;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 12px 40px rgb(25 42 70 / 5%);
+}
+
+.muted {
+  color: #667085;
+}
+
+html.dark {
+  color-scheme: dark;
+  background-color: #0f172a;
+}
+
+html.dark body {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+html.dark .surface {
+  border-color: #334155;
+  background-color: #172033;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 18%);
+}
+
+html.dark .muted,
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #a3b2c7;
+}
+
+html.dark .text-slate-950 {
+  color: #f8fafc;
+}
+
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #e2e8f0;
+}
+
+html.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+
+html.dark .text-indigo-600,
+html.dark .text-indigo-700 {
+  color: #a5b4fc;
+}
+
+html.dark .bg-slate-50 {
+  background-color: #111c30;
+}
+
+html.dark .bg-slate-100,
+html.dark .workspace-tabs {
+  background-color: #263449;
+}
+
+html.dark .workspace-tabs .bg-white {
+  background-color: #475569;
+}
+
+html.dark select.bg-white {
+  background-color: #172033;
+}
+
+html.dark .border-slate-200 {
+  border-color: #334155;
+}
+
+html.dark .border-slate-300 {
+  border-color: #475569;
+}
+
+html.dark input:not([type="checkbox"]):not([type="file"]),
+html.dark textarea,
+html.dark select {
+  color: #f1f5f9;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
+html.dark .bg-red-50 {
+  background-color: #451a1a;
+}
+
+html.dark .border-red-200 {
+  border-color: #7f1d1d;
+}
+
+html.dark .text-red-700,
+html.dark .text-red-600 {
+  color: #fca5a5;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: #064e3b;
+}
+
+html.dark .text-emerald-800 {
+  color: #a7f3d0;
+}
