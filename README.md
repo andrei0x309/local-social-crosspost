@@ -57,6 +57,35 @@ Android keeps its own provider connections locally; its Buffer key and channel
 selection are unencrypted in local storage, and native Android requests use
 Capacitor's HTTPS client.
 
+### Temporary storage
+
+Each user can connect one S3-compatible bucket in the self-hosted app, and one
+separately on each Android device. The connection is checked by writing, reading
+through a signed URL, and deleting a small test object. Self-hosted credentials
+are encrypted in the database; Android stores them unencrypted in local storage.
+Use credentials limited to reading, writing and deleting the `localcrosspost/`
+prefix. Disconnect the current provider before connecting a different one.
+
+Enter the provider's S3-compatible HTTPS endpoint, region, bucket, access key ID
+and secret access key:
+
+- AWS S3: `https://s3.<region>.amazonaws.com`, with the bucket's AWS region.
+- Cloudflare R2: `https://<account-id>.r2.cloudflarestorage.com`, region `auto`.
+- Tigris: `https://fly.storage.tigris.dev`, region `auto`.
+- Oracle Cloud: `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`,
+  with the OCI region and a Customer Secret Key.
+
+Storage helpers create unguessable object names under `localcrosspost/` and
+24-hour signed GET URLs. Anyone holding a URL can read its object until it expires.
+The app does not change bucket settings and URL expiry does **not** delete objects.
+Configure an object lifecycle rule for that prefix to expire files within seven
+days. Disconnecting does not remove previously uploaded files. Existing Buffer
+uploads go directly to Buffer and do not require a storage connection; the storage
+helper is available for future integrations that require a downloadable URL.
+
+Buffer media uploads support images up to 10 MB (GIFs up to 15 MB), and videos
+up to 100 MB in this app. Bluesky and Lens currently accept images only.
+
 The self-hosted header includes a light/dark switch; its preference is saved in
 the browser.
 

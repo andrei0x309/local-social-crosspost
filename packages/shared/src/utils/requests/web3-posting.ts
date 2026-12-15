@@ -15,15 +15,12 @@ export const mediaUpload = async (
     file: File
 ): Promise<Partial<Record<TPlatform, File>>> => {
     if (!platforms.length) throw new Error('Select at least one platform before adding media.')
-    if (platforms.includes('x')) {
-        throw new Error('Buffer X posting does not accept local image uploads yet. Remove X from the selection to add an image.')
-    }
     if (!platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
         throw new Error('One or more selected platforms do not support local media uploads.')
     }
 
     const media: Partial<Record<TPlatform, File>> = {}
-    platforms.forEach((platform) => {
+    LOCAL_POSTING_PLATFORMS.forEach((platform) => {
         media[platform] = file
     })
     return media

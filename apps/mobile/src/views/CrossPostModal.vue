@@ -39,6 +39,7 @@
                 </div>
                 <p class="mb-3 text-xs text-gray-500">
                   Posts are sent from this device. X posts use the selected Buffer channel.
+                  Videos are currently supported only for X via Buffer (up to 100 MB).
                 </p>
                 <div class="relative mb-4">
                   <Alert
@@ -81,7 +82,8 @@
                       :key="image.id"
                       class="flex flex-col items-center"
                     >
-                      <img :src="image.img" class="max-w-20 max-h-20 mx-2" />
+                      <video v-if="image.isVideo" :src="image.img" class="max-w-20 max-h-20 mx-2" controls />
+                      <img v-else :src="image.img" alt="" class="max-w-20 max-h-20 mx-2" />
                       <button
                         class="bg-rose-700 border-0 p-1 mx-auto my-2 focus:outline-none hover:bg-rose-900 rounded text-[0.8rem]"
                         @click="deleteImage(image.id, index)"
@@ -98,7 +100,7 @@
             }"
                     type="file"
                     style="display: none"
-                    accept="image/*"
+                    accept="image/*,video/*"
                     @change="(f) => onFileUpload(f, index)"
                   />
                   <div>
@@ -111,7 +113,7 @@
                         v-if="isFileUploading"
                         class="inline w-4"
                       /><ImageUploadIcon class="inline w-4" />
-                      Add Image
+                      Add image or video
                     </button>
                   </div>
                 </div>
@@ -256,6 +258,7 @@ export default defineComponent({
         images: [] as (Partial<Record<TPlatform, File>> & {
           img: string;
           id: string;
+          isVideo: boolean;
         })[],
         fileInput: null as HTMLInputElement | null,
         postContent: "",
@@ -280,7 +283,7 @@ export default defineComponent({
 
     const substractFromThread = () => {
       if (posts.length > 1) {
-        posts.pop();
+        posts.pop()?.images.forEach((image) => URL.revokeObjectURL(image.img));
         postContentCharCount.pop();
       }
     };
@@ -295,6 +298,7 @@ export default defineComponent({
     const resetModalState = () => {
       localReplyTo.value = null;
       posts.forEach((p) => {
+        p.images.forEach((image) => URL.revokeObjectURL(image.img));
         p.images = [];
         p.postContent = "";
       });
@@ -368,15 +372,6 @@ export default defineComponent({
       }
     );
 
-    const fileToBase64 = (file: File) => {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = (error) => reject(error);
-      });
-    };
-
     const triggerFileInput = (index: number) => {
       if (posts?.[index]?.fileInput) {
         posts?.[index]?.fileInput?.click();
@@ -388,12 +383,13 @@ export default defineComponent({
       if (!imageFile) return;
       isFileUploading.value = true;
       try {
-        const imageBase64 = await fileToBase64(imageFile);
+        if (imageFile.size > 100 * 1024 * 1024) throw new Error("Media must be 100 MB or smaller.");
         const upload = await mediaUpload(store, postPlatforms.value, imageFile);
         posts[index].images.push({
           ...upload,
-          img: imageBase64 as string,
+          img: URL.createObjectURL(imageFile),
           id: Math.random().toString(36).substring(7),
+          isVideo: imageFile.type.startsWith("video/"),
         });
         if (posts[index]?.fileInput?.value) {
           posts[index].fileInput.value = "";
@@ -418,6 +414,8 @@ export default defineComponent({
     };
 
     const deleteImage = (id: string, index: number) => {
+      const image = posts[index].images.find((item) => item.id === id);
+      if (image) URL.revokeObjectURL(image.img);
       posts[index].images = posts?.[index]?.images.filter((image) => image.id !== id);
     };
 

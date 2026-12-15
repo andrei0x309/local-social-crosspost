@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LensAccountChoices, LensAvailableAccount } from '../../../../packages/shared/src/utils/requests/lens'
+import type { StorageProvider } from '../../../../packages/shared/src/utils/requests/object-storage'
 
 type AuthUser = {
   id: string
@@ -31,6 +32,8 @@ type ConnectionSummary = {
     }>
     selectedChannelId?: string
     channelsCachedAt?: number
+    provider?: StorageProvider
+    bucket?: string
   }
 }
 
@@ -53,6 +56,7 @@ const adminError = ref('')
 const adminBusy = ref(false)
 const blueskyForm = reactive({ identifier: '', appPassword: '' })
 const bufferApiKey = ref('')
+const storageForm = reactive({ provider: 'r2' as StorageProvider, endpoint: '', region: 'auto', bucket: '', accessKeyId: '', secretAccessKey: '' })
 const lensChoices = ref<LensAccountChoices>()
 const lensError = ref('')
 const connectionError = ref('')
@@ -123,6 +127,21 @@ const connectBuffer = async () => {
     await refreshConnections()
   } catch (error) {
     connectionError.value = error instanceof Error ? error.message : 'Unable to connect Buffer.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const connectStorage = async () => {
+  connectionBusy.value = 'storage'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/storage', { method: 'POST', body: storageForm })
+    storageForm.accessKeyId = ''
+    storageForm.secretAccessKey = ''
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to connect storage.'
   } finally {
     connectionBusy.value = ''
   }
@@ -455,7 +474,7 @@ watch(() => authState.value?.user?.role, (role) => {
           <article class="surface flex flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
-                <UIcon name="simple-icons:lens" class="size-5" />
+                <span class="lens-icon"><img :src="'/lens.svg'" alt=""></span>
               </span>
               <h2 class="font-semibold text-slate-950">Lens</h2>
             </div>
@@ -502,6 +521,28 @@ watch(() => authState.value?.user?.role, (role) => {
           </article>
         </div>
 
+        <section class="surface p-6">
+          <h2 class="text-lg font-semibold text-slate-950">Temporary media storage</h2>
+          <p class="muted mt-2 text-sm">Connect one S3-compatible bucket for integrations that need a temporary downloadable URL. Configure a lifecycle rule for the <code>localcrosspost/</code> prefix to expire objects within seven days; disconnecting does not delete existing objects.</p>
+          <template v-if="isConnected('storage')">
+            <p class="mt-4 text-sm">{{ connectionFor('storage')?.metadata.provider?.toUpperCase() }}: {{ connectionFor('storage')?.metadata.bucket }}</p>
+            <UButton class="mt-3" color="neutral" variant="outline" :loading="connectionBusy === 'storage'" @click="disconnect('storage')">Disconnect storage</UButton>
+          </template>
+          <form v-else class="mt-4 grid gap-3 md:grid-cols-2" @submit.prevent="connectStorage">
+            <label class="text-sm">Provider
+              <select v-model="storageForm.provider" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                <option value="s3">AWS S3</option><option value="r2">Cloudflare R2</option><option value="tigris">Tigris</option><option value="oci">Oracle Cloud (OCI)</option>
+              </select>
+            </label>
+            <label class="text-sm">S3-compatible HTTPS endpoint<UInput v-model="storageForm.endpoint" class="mt-1 w-full" placeholder="https://account.r2.cloudflarestorage.com" required /></label>
+            <label class="text-sm">Region<UInput v-model="storageForm.region" class="mt-1 w-full" placeholder="auto" required /></label>
+            <label class="text-sm">Bucket<UInput v-model="storageForm.bucket" class="mt-1 w-full" required /></label>
+            <label class="text-sm">Access key ID<UInput v-model="storageForm.accessKeyId" class="mt-1 w-full" autocomplete="off" required /></label>
+            <label class="text-sm">Secret access key<UInput v-model="storageForm.secretAccessKey" class="mt-1 w-full" type="password" autocomplete="new-password" required /></label>
+            <UButton type="submit" :loading="connectionBusy === 'storage'">Connect storage</UButton>
+          </form>
+        </section>
+
         <section v-if="authState.user.role === 'admin'" class="surface p-6">
           <div class="mb-5">
             <h2 class="text-lg font-semibold text-slate-950">Manage users</h2>
@@ -528,6 +569,7 @@ watch(() => authState.value?.user?.role, (role) => {
           <p class="muted mt-1 text-sm">Choose the connected platforms where you want to publish.</p>
         </div>
         <UTextarea v-model="postText" class="w-full" :rows="7" placeholder="What would you like to share?" />
+        <p class="muted mt-2 text-sm">X via Buffer accepts images and videos up to 100 MB. Bluesky and Lens currently accept images only.</p>
         <div class="mt-5 flex flex-wrap gap-4">
           <label v-for="platform in [
             { id: 'bsky', name: 'Bluesky' },

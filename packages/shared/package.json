@@ -29,6 +29,7 @@
     "@lens-chain/storage-client": "^1.0.6",
     "@lens-protocol/metadata": "^2.1.0",
     "@walletconnect/ethereum-provider": "^2.26.1",
+    "aws4fetch": "^1.0.20",
     "viem": "^2.58.13"
   }
 }

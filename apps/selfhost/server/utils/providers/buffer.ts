@@ -213,7 +213,9 @@ const createBufferPost = async (secrets: BufferSecrets, content: string, media: 
   const assets = []
   for (const file of media) {
     const asset = await uploadBufferMedia(secrets, file)
-    assets.push({ [asset.type]: { id: asset.id } })
+    assets.push(asset.type === 'document'
+      ? { document: { id: asset.id, title: file.filename } }
+      : { [asset.type]: { id: asset.id } })
   }
   const data = await requestBuffer<{
     createPost?: {

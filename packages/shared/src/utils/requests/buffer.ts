@@ -226,13 +226,79 @@ export const disconnectBuffer = () => {
     localStorage.removeItem(BUFFER_CONNECTION_KEY)
 }
 
-const createBufferPost = async (text: string, thread?: string[]) => {
+type BufferAsset = { image?: { id: string }; video?: { id: string }; document?: { id: string; title: string } }
+
+const uploadBufferMedia = async (connection: BufferConnection, file: Blob): Promise<BufferAsset> => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+        throw new Error('Buffer media uploads are available on Android only.')
+    }
+    if (!(file instanceof File)) throw new Error('Buffer requires a named media file.')
+    const extension = file.name.split('.').pop()?.toLowerCase()
+    const images = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'heic', 'heif', 'hif', 'avif', 'gif']
+    const videos = ['mp4', 'mov', 'm4v', 'avi', 'webm']
+    if (!extension || ![...images, ...videos, 'pdf'].includes(extension)) {
+        throw new Error('Buffer does not support this file type.')
+    }
+    const max = extension === 'gif' ? 15 : images.includes(extension) ? 10 : 100
+    if (!file.size || file.size > max * 1024 * 1024) throw new Error(`${file.name} must be non-empty and no larger than ${max} MB.`)
+    const organizationId = connection.channels.find(({ id }) => id === connection.selectedChannelId)?.organizationId
+    if (!organizationId) throw new Error('No X channel is selected. Refresh Buffer channels.')
+    const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(new Error('Could not read the media file.'))
+        reader.onload = () => {
+            if (typeof reader.result !== 'string') return reject(new Error('Could not read the media file.'))
+            resolve(reader.result.slice(reader.result.indexOf(',') + 1))
+        }
+        reader.readAsDataURL(file)
+    })
+    const encode = (value: string) => btoa(Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join(''))
+    const response = await CapacitorHttp.post({
+        url: 'https://uploads.buffer.com/uploads',
+        headers: {
+            Authorization: `Bearer ${connection.apiKey}`,
+            'Tus-Resumable': '1.0.0',
+            'Content-Type': 'application/offset+octet-stream',
+            'Upload-Length': String(file.size),
+            'Upload-Metadata': `filename ${encode(file.name)},organizationId ${encode(organizationId)}`
+        },
+        data,
+        dataType: 'file',
+        readTimeout: 120000
+    })
+    let asset: { id?: string; type?: string; status?: string }
+    try {
+        asset = typeof response.data === 'string' ? JSON.parse(response.data) : response.data
+    } catch {
+        throw new Error(`Buffer media upload failed (${response.status}).`)
+    }
+    if (response.status < 200 || response.status >= 300 || !asset?.id || asset.status !== 'ready') {
+        throw new Error(`Buffer media upload failed (${response.status}): ${asset?.status || 'asset not ready'}.`)
+    }
+    if (asset.type === 'image') return { image: { id: asset.id } }
+    if (asset.type === 'video') return { video: { id: asset.id } }
+    if (asset.type === 'document') return { document: { id: asset.id, title: file.name } }
+    throw new Error('Buffer returned an unsupported media type.')
+}
+
+const createBufferPost = async (posts: Array<{ content: string; media?: Array<{ x?: unknown }> }>) => {
     const connection = readBufferConnection()
     if (!connection) throw new Error('Connect Buffer before posting to X.')
     if (!connection.channels.some((channel) => channel.id === connection.selectedChannelId)) {
         throw new Error('No X channel is selected. Reconnect Buffer or refresh its channels.')
     }
 
+    const uploaded = []
+    for (const post of posts) {
+        const assets: BufferAsset[] = []
+        for (const item of post.media ?? []) {
+            if (item.x === undefined || item.x === null) continue
+            if (!(item.x instanceof Blob)) throw new Error('Buffer requires a local media file.')
+            assets.push(await uploadBufferMedia(connection, item.x))
+        }
+        uploaded.push({ text: post.content, assets })
+    }
+    const first = uploaded[0]!
     const query = `mutation CreateBufferPost($input: CreatePostInput!) {
       createPost(input: $input) {
         __typename
@@ -242,15 +308,15 @@ const createBufferPost = async (text: string, thread?: string[]) => {
     }`
     const input = {
         channelId: connection.selectedChannelId,
-        text,
-        assets: [],
+        text: first.text,
+        assets: first.assets,
         needsApproval: false,
         schedulingType: 'automatic',
         mode: 'shareNow',
-        ...(thread ? {
+        ...(uploaded.length > 1 ? {
             metadata: {
                 twitter: {
-                    thread: thread.map((item) => ({ text: item, assets: [] }))
+                    thread: uploaded
                 }
             }
         } : {})
@@ -269,12 +335,6 @@ const createBufferPost = async (text: string, thread?: string[]) => {
     return result.post.id
 }
 
-const rejectLocalMedia = (media: Array<{ x?: unknown }>) => {
-    if (media.some((item) => item.x !== undefined && item.x !== null)) {
-        throw new Error('Buffer X posting does not accept local image uploads yet. Remove the image from X or post text only.')
-    }
-}
-
 export const submitBufferPost = async ({
     content,
     media = []
@@ -282,8 +342,7 @@ export const submitBufferPost = async ({
     content: string
     media?: Array<{ x?: unknown }>
 }) => {
-    rejectLocalMedia(media)
-    return { id: await createBufferPost(content) }
+    return { id: await createBufferPost([{ content, media }]) }
 }
 
 export const submitBufferThread = async ({
@@ -292,7 +351,5 @@ export const submitBufferThread = async ({
     posts: Array<{ content: string; media?: Array<{ x?: unknown }> }>
 }) => {
     if (!posts.length) throw new Error('Add at least one post to the X thread.')
-    posts.forEach(({ media = [] }) => rejectLocalMedia(media))
-    const [first, ...replies] = posts
-    return { id: await createBufferPost(first!.content, [first!.content, ...replies.map(({ content }) => content)]) }
+    return { id: await createBufferPost(posts) }
 }

@@ -41,6 +41,19 @@ textarea {
   color: #667085;
 }
 
+.lens-icon {
+  display: block;
+  width: 25px;
+  height: 20px;
+  overflow: hidden;
+}
+
+.lens-icon img {
+  width: 64px;
+  max-width: none;
+  height: 16px;
+}
+
 html.dark {
   color-scheme: dark;
   background-color: #0f172a;
