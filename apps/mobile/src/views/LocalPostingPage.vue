@@ -7,19 +7,35 @@
     </ion-header>
     <ion-content class="ion-padding">
       <main class="mx-auto max-w-2xl py-4">
-        <h1 class="mb-2 text-2xl font-semibold">Cross-post from your device</h1>
+        <section v-show="activeTab === 'crosspost'" id="crosspost-panel" role="tabpanel" aria-labelledby="crosspost-tab">
+          <h1 class="mb-2 text-2xl font-semibold">Cross-post from your device</h1>
+          <p class="mb-4 text-sm text-stone-400">
+            Posts are sent directly to your selected connected providers.
+          </p>
+          <ion-button expand="block" :disabled="!canCrossPost || !connectionsReady" @click="openComposer">
+            Create post
+          </ion-button>
+          <p v-if="connectionsReady && !canCrossPost" class="mt-3 text-center text-sm text-stone-400">
+            Connect Bluesky, Lens, or X in the Connections tab to start posting.
+          </p>
+        </section>
+        <section v-show="activeTab === 'connections'" id="connections-panel" role="tabpanel" aria-labelledby="connections-tab">
+        <h1 class="mb-2 text-2xl font-semibold">Connections</h1>
         <p class="mb-6 text-sm text-stone-400">
-          Connect Bluesky, Lens, or X through Buffer, then publish from this device.
-          Provider credentials stay on this device.
+          Connect Bluesky, Lens, or X through Buffer. Provider credentials stay on this device.
         </p>
-
+        <div v-if="!connectionsReady">
+          <p class="mb-3 text-sm text-stone-400">{{ connectionLoadError || "Loading connections…" }}</p>
+          <ion-button v-if="connectionLoadError" @click="loadConnections">Retry</ion-button>
+        </div>
+        <template v-else>
         <ion-card>
           <ion-card-header>
             <ion-card-title class="flex items-center gap-2"><img src="/assets/icon/bluesky.svg" alt="" class="h-6 w-6" />Bluesky</ion-card-title>
             <ion-card-subtitle>
               {{
                 isBskyConnected
-                  ? "Connected on this device. If you connected before this update, disconnect and reconnect once to save your app password for session recovery."
+                  ? "Connected on this device"
                   : "Connect with an app password"
               }}
             </ion-card-subtitle>
@@ -197,7 +213,7 @@
               </ion-button>
             </template>
             <p class="mt-4 text-xs text-stone-400">
-              Your API key and selected X channel are stored unencrypted on this device.
+              Your API key and selected X channel are stored on this device.
               Android uses native HTTPS directly to Buffer; browser requests use the
               CORS relay, which does not store the key. Media uploads to X use native HTTPS on Android.
             </p>
@@ -210,7 +226,7 @@
             <ion-card-subtitle>One S3-compatible provider per device</ion-card-subtitle>
           </ion-card-header>
           <ion-card-content>
-            <p class="mb-3 text-sm text-stone-400">Configure your bucket to expire the localcrosspost/ prefix within seven days. Disconnecting does not remove uploaded files. Credentials are stored unencrypted on this device.</p>
+            <p class="mb-3 text-sm text-stone-400">Configure your bucket to expire the localcrosspost/ prefix within seven days. Disconnecting does not remove uploaded files. Credentials stay on this device.</p>
             <template v-if="storageConnection || storageUnreadable">
               <p v-if="storageConnection">{{ storageConnection.provider.toUpperCase() }}: {{ storageConnection.bucket }}</p>
               <p v-else>The saved storage connection could not be read. Disconnect it before reconnecting.</p>
@@ -227,18 +243,23 @@
             </form>
           </ion-card-content>
         </ion-card>
-
-        <section class="mt-6 rounded-lg border border-stone-700 p-4">
-          <h2 class="mb-2 text-xl font-medium">Cross-post</h2>
-          <p class="mb-4 text-sm text-stone-400">
-            Posts are sent directly to the connected providers. Choose which account
-            receives each post.
+        </template>
+        </section>
+        <section v-show="activeTab === 'about'" id="about-panel" role="tabpanel" aria-labelledby="about-tab">
+          <h1 class="mb-4 text-2xl font-semibold">About LocalCrosspost</h1>
+          <p class="mb-4 text-sm text-stone-300">
+            LocalCrosspost preserves the cross-posting feature of the discontinued legacy Yup product.
+            It is an independent, local-first app and does not require the old Yup service.
           </p>
-          <ion-button expand="block" :disabled="!canCrossPost" @click="openComposer">
-            Create post
-          </ion-button>
-          <p v-if="!canCrossPost" class="mt-3 text-center text-sm text-stone-400">
-            Connect Bluesky, Lens, or X to start posting.
+          <h2 class="mb-2 text-lg font-medium">How to use it</h2>
+          <ol class="list-decimal space-y-2 pl-5 text-sm text-stone-300">
+            <li>Open Connections and connect the platforms you want to use. X requires a Buffer API key and a connected X channel.</li>
+            <li>Open Cross-post, tap Create post, choose your platforms, and write your post. Add supported media if you like.</li>
+            <li>Publish and check the result for each platform. Your connections remain on this device.</li>
+          </ol>
+          <p class="mt-4 text-sm text-stone-400">
+            Android encrypts connection secrets using the device's secure storage. Browser previews use unencrypted local storage.
+            Temporary storage is optional and requires a bucket lifecycle rule.
           </p>
         </section>
       </main>
@@ -250,6 +271,16 @@
       />
       <CrossPostModal :openModal="false" />
     </ion-content>
+    <ion-footer>
+      <nav class="mobile-tabs" role="tablist" aria-label="App sections">
+        <button v-for="tab in tabs" :id="`${tab.id}-tab`" :key="tab.id" type="button" role="tab"
+          :aria-selected="activeTab === tab.id" :aria-controls="`${tab.id}-panel`"
+          :class="{ active: activeTab === tab.id }" @click="activeTab = tab.id">
+          <ion-icon :icon="tab.icon" aria-hidden="true" />
+          <span>{{ tab.label }}</span>
+        </button>
+      </nav>
+    </ion-footer>
   </ion-page>
 </template>
 
@@ -263,7 +294,9 @@ import {
   IonCardSubtitle,
   IonCardTitle,
   IonContent,
+  IonFooter,
   IonHeader,
+  IonIcon,
   IonInput,
   IonItem,
   IonPage,
@@ -273,6 +306,7 @@ import {
   IonToast,
   IonToolbar,
 } from "@ionic/vue";
+import { chatbubbleEllipsesOutline, linkOutline, informationCircleOutline } from "ionicons/icons";
 import { useMainStore, openPostModal } from "@/store/main";
 import {
   connectBlueSky,
@@ -304,6 +338,12 @@ interface LensAccountChoice extends LensAccountIdentity {
 }
 
 const CrossPostModal = defineAsyncComponent(() => import("@/views/CrossPostModal.vue"));
+const tabs = [
+  { id: "crosspost", label: "Cross-post", icon: chatbubbleEllipsesOutline },
+  { id: "connections", label: "Connections", icon: linkOutline },
+  { id: "about", label: "About", icon: informationCircleOutline },
+] as const;
+const activeTab = ref<(typeof tabs)[number]["id"]>("crosspost");
 const store = useMainStore();
 const bskyHandle = ref("");
 const bskyAppPassword = ref("");
@@ -332,6 +372,8 @@ const canCrossPost = computed(() => isBskyConnected.value || isLensConnected.val
 const settingsModal = ref(false);
 const toastOpen = ref(false);
 const toastMessage = ref("");
+const connectionsReady = ref(false);
+const connectionLoadError = ref("");
 
 const showToast = (message: string) => {
   toastMessage.value = message;
@@ -351,30 +393,40 @@ const clearLensAvatar = (account?: LensAccountIdentity | null) => {
   if (account) account.avatarUrl = undefined;
 };
 
-onMounted(() => {
-  restoreLocalPostingConnections(store);
-  isBskyConnected.value = !!store.userData.connected?.bsky;
-  isLensConnected.value = !!store.userData.connected?.lens;
-  lensAccount.value = getStoredLensAccountProfile() ?? null;
-  lensAddress.value = lensAccount.value?.address || "";
-  bufferConnection.value = getStoredBufferConnection() ?? null;
+const loadConnections = async () => {
+  connectionLoadError.value = "";
   try {
-    storageConnection.value = getStoredStorageConnection() ?? null;
+    await restoreLocalPostingConnections(store);
+    isBskyConnected.value = !!store.userData.connected?.bsky;
+    isLensConnected.value = !!store.userData.connected?.lens;
+    lensAccount.value = await getStoredLensAccountProfile() ?? null;
+    lensAddress.value = lensAccount.value?.address || "";
+    bufferConnection.value = await getStoredBufferConnection() ?? null;
+    try {
+      storageConnection.value = await getStoredStorageConnection() ?? null;
+      storageUnreadable.value = false;
+    } catch (error) {
+      storageUnreadable.value = true;
+      showToast(error instanceof Error ? error.message : "Could not read the storage connection.");
+    }
+    selectedBufferChannelId.value = bufferConnection.value?.selectedChannelId ?? "";
+    isXConnected.value = !!bufferConnection.value?.channels.some(
+      (channel) => channel.id === bufferConnection.value?.selectedChannelId
+    );
+    connectionsReady.value = true;
   } catch (error) {
-    storageUnreadable.value = true;
-    showToast(error instanceof Error ? error.message : "Could not read the storage connection.");
+    console.error("Could not load connections:", error);
+    connectionLoadError.value = error instanceof Error ? error.message : "Could not load saved connections.";
+    showToast(`Could not load saved connections: ${connectionLoadError.value}`);
   }
-  selectedBufferChannelId.value = bufferConnection.value?.selectedChannelId ?? "";
-  isXConnected.value = !!bufferConnection.value?.channels.some(
-    (channel) => channel.id === bufferConnection.value?.selectedChannelId
-  );
-});
+};
+onMounted(loadConnections);
 
 const connectStorage = async () => {
   isConnectingStorage.value = true;
   try {
     await connectStoredStorage({ ...storageForm });
-    storageConnection.value = getStoredStorageConnection() ?? null;
+    storageConnection.value = await getStoredStorageConnection() ?? null;
     storageForm.accessKeyId = "";
     storageForm.secretAccessKey = "";
     showToast("Connected temporary storage.");
@@ -385,11 +437,15 @@ const connectStorage = async () => {
   }
 };
 
-const disconnectStorage = () => {
-  disconnectStoredStorage();
-  storageConnection.value = null;
-  storageUnreadable.value = false;
-  showToast("Disconnected storage. Existing objects are not deleted.");
+const disconnectStorage = async () => {
+  try {
+    await disconnectStoredStorage();
+    storageConnection.value = null;
+    storageUnreadable.value = false;
+    showToast("Disconnected storage. Existing objects are not deleted.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not disconnect storage.");
+  }
 };
 
 const connectX = async () => {
@@ -408,13 +464,17 @@ const connectX = async () => {
   }
 };
 
-const disconnectX = () => {
-  disconnectBuffer();
-  bufferConnection.value = null;
-  selectedBufferChannelId.value = "";
-  isXConnected.value = false;
-  if (store.userData.connected) store.userData.connected.x = false;
-  showToast("Disconnected Buffer on this device.");
+const disconnectX = async () => {
+  try {
+    await disconnectBuffer();
+    bufferConnection.value = null;
+    selectedBufferChannelId.value = "";
+    isXConnected.value = false;
+    if (store.userData.connected) store.userData.connected.x = false;
+    showToast("Disconnected Buffer on this device.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not disconnect Buffer.");
+  }
 };
 
 const refreshBufferChannelsList = async () => {
@@ -430,7 +490,7 @@ const refreshBufferChannelsList = async () => {
   }
 };
 
-const changeBufferChannel = (event: CustomEvent<{ value: unknown }>) => {
+const changeBufferChannel = async (event: CustomEvent<{ value: unknown }>) => {
   const channelId = event.detail.value;
   if (typeof channelId !== "string") {
     showToast("Choose an X channel.");
@@ -438,7 +498,7 @@ const changeBufferChannel = (event: CustomEvent<{ value: unknown }>) => {
   }
   selectedBufferChannelId.value = channelId;
   try {
-    bufferConnection.value = selectBufferChannel(channelId);
+    bufferConnection.value = await selectBufferChannel(channelId);
   } catch (error) {
     showToast(error instanceof Error ? error.message : "Could not select the X channel.");
   }
@@ -530,4 +590,8 @@ const openComposer = () => {
 <style scoped>
 .lens-icon-mobile { display: inline-block; width: 31px; height: 20px; overflow: hidden; }
 .lens-icon-mobile img { width: 80px; max-width: none; filter: brightness(0) invert(1); }
+.mobile-tabs { display: flex; padding-bottom: var(--ion-safe-area-bottom, 0); background: var(--ion-toolbar-background, #1f1f1f); border-top: 1px solid var(--ion-color-step-150, #383838); }
+.mobile-tabs button { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: transparent; color: var(--ion-color-step-600, #999); font-size: 12px; }
+.mobile-tabs button.active { color: var(--ion-color-primary); }
+.mobile-tabs ion-icon { font-size: 23px; }
 </style>

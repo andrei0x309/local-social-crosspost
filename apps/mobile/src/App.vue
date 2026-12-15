@@ -94,7 +94,14 @@ const presentActionSheet = async (url: string) => {
   if (res?.data?.action) {
     switch (res.data.action) {
       case "newPost": {
-        restoreLocalPostingConnections(store);
+        try {
+          await restoreLocalPostingConnections(store);
+        } catch (error) {
+          console.error("Could not read saved connections", error);
+          openToast("Could not read saved connections. Open the app and try again.");
+          SendIntent.finish();
+          return;
+        }
         if (!store.userData.connected?.bsky) {
           openToast("Connect Bluesky before sharing links.");
           SendIntent.finish();
@@ -131,7 +138,6 @@ if (isAndroid()) {
 
 onBeforeMount(async () => {
   loading.value = true;
-  restoreLocalPostingConnections(store);
   useBackButton(99, () => {
     App.minimizeApp();
   });

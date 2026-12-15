@@ -1,0 +1,179 @@
+diff --git a/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java b/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java
+index 836744b322c0fae6a38bfbe9147524277f15303b..5f459712acb7b17d24eed226ea42b9b0992433c7 100644
+--- a/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java
++++ b/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java
+@@ -48,11 +48,7 @@ public class PasswordStorageHelper {
+     private PasswordStorageImpl passwordStorage = null;
+ 
+     public PasswordStorageHelper(Context context) {
+-        if (android.os.Build.VERSION.SDK_INT < 18) {
+-            passwordStorage = new PasswordStorageHelper_SDK16();
+-        } else {
+-            passwordStorage = new PasswordStorageHelper_SDK18();
+-        }
++        passwordStorage = new PasswordStorageHelper_SDK18();
+ 
+         boolean isInitialized = false;
+ 
+@@ -62,10 +58,7 @@ public class PasswordStorageHelper {
+             Log.e(LOG_TAG, "PasswordStorage initialisation error:" + ex.getMessage(), ex);
+         }
+ 
+-        if (!isInitialized && passwordStorage instanceof PasswordStorageHelper_SDK18) {
+-            passwordStorage = new PasswordStorageHelper_SDK16();
+-            passwordStorage.init(context);
+-        }
++        if (!isInitialized) throw new IllegalStateException("Android Keystore initialization failed");
+     }
+ 
+     public void setData(String key, byte[] data) {
+@@ -220,7 +213,8 @@ public class PasswordStorageHelper {
+                 // Generate private/public keys
+                 kpGenerator.generateKeyPair();
+             } catch (NoSuchAlgorithmException | InvalidAlgorithmParameterException | NoSuchProviderException e) {
+-                e.printStackTrace();
++                Log.e(LOG_TAG, "Could not generate secure storage key", e);
++                return false;
+             }
+ 
+             // Check if device support Hardware-backed keystore
+@@ -249,24 +243,23 @@ public class PasswordStorageHelper {
+                 ks = KeyStore.getInstance(KEYSTORE_PROVIDER_ANDROID_KEYSTORE);
+ 
+                 ks.load(null);
+-                if (ks.getCertificate(alias) == null) return;
++                if (ks.getCertificate(alias) == null) throw new IllegalStateException("Secure storage key not found");
+ 
+                 PublicKey publicKey = ks.getCertificate(alias).getPublicKey();
+ 
+                 if (publicKey == null) {
+-                    Log.d(LOG_TAG, "Error: Public key was not found in Keystore");
+-                    return;
++                    throw new IllegalStateException("Secure storage public key not found");
+                 }
+ 
+                 String value = encrypt(publicKey, data);
+ 
+                 Editor editor = preferences.edit();
+                 editor.putString(key, value);
+-                editor.commit();
++                if (!editor.commit()) throw new IllegalStateException("Could not save secure storage");
+             } catch (NoSuchAlgorithmException | InvalidKeyException | NoSuchPaddingException
+                     | IllegalBlockSizeException | BadPaddingException | NoSuchProviderException
+                     | InvalidKeySpecException | KeyStoreException | CertificateException | IOException e) {
+-                e.printStackTrace();
++                throw new IllegalStateException("Could not encrypt secure storage", e);
+             }
+         }
+ 
+@@ -278,17 +271,12 @@ public class PasswordStorageHelper {
+                 ks.load(null);
+                 PrivateKey privateKey = (PrivateKey) ks.getKey(alias, null);
+                 return decrypt(privateKey, preferences.getString(key, null));
+-            } catch (IllegalBlockSizeException | BadPaddingException e) {
+-                // Value was encrypted with a different key (e.g. restored by Android Auto Backup
+-                // after reinstall), so it can never be decrypted. Remove it.
+-                Log.w(LOG_TAG, "Removing value that cannot be decrypted: " + key, e);
+-                remove(key);
+-            } catch (KeyStoreException | NoSuchAlgorithmException | CertificateException | IOException
++            } catch (IllegalBlockSizeException | BadPaddingException
++                    | KeyStoreException | NoSuchAlgorithmException | CertificateException | IOException
+                     | UnrecoverableEntryException | InvalidKeyException | NoSuchPaddingException
+                     | NoSuchProviderException e) {
+-               e.printStackTrace();
++                throw new IllegalStateException("Could not decrypt secure storage", e);
+             }
+-            return null;
+         }
+ 
+         @Override
+@@ -301,14 +289,14 @@ public class PasswordStorageHelper {
+         public void remove(String key) {
+             Editor editor = preferences.edit();
+             editor.remove(key);
+-            editor.commit();
++            if (!editor.commit()) throw new IllegalStateException("Could not remove secure storage value");
+         }
+ 
+         @Override
+         public void clear() {
+             Editor editor = preferences.edit();
+             editor.clear();
+-            editor.commit();
++            if (!editor.commit()) throw new IllegalStateException("Could not clear secure storage");
+         }
+ 
+         private static int KEY_LENGTH = 2048;
+diff --git a/android/src/main/java/com/whitestein/securestorage/SecureStoragePluginPlugin.java b/android/src/main/java/com/whitestein/securestorage/SecureStoragePluginPlugin.java
+index cfbcfbf35b58ba3cacffa61f4f7c187250c9cc84..8f3b23c04db21d3196a8658b632e127f413656e1 100644
+--- a/android/src/main/java/com/whitestein/securestorage/SecureStoragePluginPlugin.java
++++ b/android/src/main/java/com/whitestein/securestorage/SecureStoragePluginPlugin.java
+@@ -14,11 +14,16 @@ import java.util.Set;
+ public class SecureStoragePluginPlugin extends Plugin {
+ 
+     private PasswordStorageHelper passwordStorageHelper;
++    private Exception initializationError;
+ 
+     @Override
+     public void load() {
+         super.load();
+-        this.passwordStorageHelper = new PasswordStorageHelper(getContext());
++        try {
++            this.passwordStorageHelper = new PasswordStorageHelper(getContext());
++        } catch (Exception exception) {
++            this.initializationError = exception;
++        }
+     }
+ 
+     public void loadTextContext(Context context) {
+@@ -27,6 +32,7 @@ public class SecureStoragePluginPlugin extends Plugin {
+ 
+     @PluginMethod
+     public void set(PluginCall call) {
++        if (!checkInitialized(call)) return;
+         String key = call.getString("key");
+         String value = call.getString("value");
+         if(value == null) {
+@@ -42,6 +48,7 @@ public class SecureStoragePluginPlugin extends Plugin {
+ 
+     @PluginMethod
+     public void get(PluginCall call) {
++        if (!checkInitialized(call)) return;
+         String key = call.getString("key");
+         try {
+             call.resolve(this._get(key));
+@@ -52,11 +59,13 @@ public class SecureStoragePluginPlugin extends Plugin {
+ 
+     @PluginMethod
+     public void keys(PluginCall call) {
++        if (!checkInitialized(call)) return;
+         call.resolve(this._keys());
+     }
+ 
+     @PluginMethod
+     public void remove(PluginCall call) {
++        if (!checkInitialized(call)) return;
+         String key = call.getString("key");
+         try {
+             if(this.has(key)) {
+@@ -72,6 +81,7 @@ public class SecureStoragePluginPlugin extends Plugin {
+ 
+     @PluginMethod
+     public void clear(PluginCall call) {
++        if (!checkInitialized(call)) return;
+         try {
+             call.resolve(this._clear());
+         } catch (Exception exception) {
+@@ -84,6 +94,12 @@ public class SecureStoragePluginPlugin extends Plugin {
+         call.resolve(this._getPlatform());
+     }
+ 
++    private boolean checkInitialized(PluginCall call) {
++        if (initializationError == null) return true;
++        call.reject("Android Keystore initialization failed", initializationError);
++        return false;
++    }
++
+     public JSObject _set(String key, String value) {
+         this.passwordStorageHelper.setData(key, value.getBytes(Charset.forName("UTF-8")));
+         JSObject ret = new JSObject();

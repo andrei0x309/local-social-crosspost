@@ -22,6 +22,7 @@
     "node": ">=20.19.0"
   },
   "patchedDependencies": {
-    "send-intent@7.0.0": "patches/send-intent@7.0.0.patch"
+    "send-intent@7.0.0": "patches/send-intent@7.0.0.patch",
+    "capacitor-secure-storage-plugin@0.15.0": "patches/capacitor-secure-storage-plugin@0.15.0.patch"
   }
 }

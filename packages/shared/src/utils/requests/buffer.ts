@@ -1,4 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { readSecret, removeSecret, writeSecret } from './secret-storage'
 
 const BUFFER_CONNECTION_KEY = 'localcrosspost.buffer-connection'
 const BUFFER_DIRECT_API_URL = 'https://api.buffer.com'
@@ -26,8 +27,8 @@ interface BufferApiResponse<T> {
     errors?: Array<{ message?: string }>
 }
 
-const readBufferConnection = (): BufferConnection | undefined => {
-    const stored = localStorage.getItem(BUFFER_CONNECTION_KEY)
+const readBufferConnection = async (): Promise<BufferConnection | undefined> => {
+    const stored = await readSecret(BUFFER_CONNECTION_KEY)
     if (!stored) return undefined
 
     try {
@@ -42,14 +43,12 @@ const readBufferConnection = (): BufferConnection | undefined => {
         }
         return connection as BufferConnection
     } catch (error) {
-        console.error('Read stored Buffer connection:', error)
-        localStorage.removeItem(BUFFER_CONNECTION_KEY)
-        return undefined
+        throw new Error('The saved Buffer connection is unreadable.', { cause: error })
     }
 }
 
 const saveBufferConnection = (connection: BufferConnection) => {
-    localStorage.setItem(BUFFER_CONNECTION_KEY, JSON.stringify(connection))
+    return writeSecret(BUFFER_CONNECTION_KEY, JSON.stringify(connection))
 }
 
 const requestBuffer = async <T>(
@@ -162,8 +161,8 @@ const fetchTwitterChannels = async (apiKey: string): Promise<BufferChannel[]> =>
 
 export const getStoredBufferConnection = () => readBufferConnection()
 
-export const isBufferConnected = () => {
-    const connection = readBufferConnection()
+export const isBufferConnected = async () => {
+    const connection = await readBufferConnection()
     return !!connection?.channels.some((channel) => channel.id === connection.selectedChannelId)
 }
 
@@ -171,7 +170,7 @@ export const connectBuffer = async (apiKey: string): Promise<BufferConnection> =
     const token = apiKey.trim()
     if (!token) throw new Error('Enter a Buffer API key.')
 
-    const current = readBufferConnection()
+    const current = await readBufferConnection()
     if (
         current?.apiKey === token
         && current.channels.some((channel) => channel.id === current.selectedChannelId)
@@ -189,12 +188,12 @@ export const connectBuffer = async (apiKey: string): Promise<BufferConnection> =
         selectedChannelId,
         channelsCachedAt: Date.now()
     }
-    saveBufferConnection(connection)
+    await saveBufferConnection(connection)
     return connection
 }
 
 export const refreshBufferChannels = async (): Promise<BufferConnection> => {
-    const current = readBufferConnection()
+    const current = await readBufferConnection()
     if (!current) throw new Error('Connect a Buffer API key before refreshing X channels.')
 
     const channels = await fetchTwitterChannels(current.apiKey)
@@ -206,24 +205,24 @@ export const refreshBufferChannels = async (): Promise<BufferConnection> => {
             : channels[0]!.id,
         channelsCachedAt: Date.now()
     }
-    saveBufferConnection(connection)
+    await saveBufferConnection(connection)
     return connection
 }
 
-export const selectBufferChannel = (channelId: string): BufferConnection => {
-    const current = readBufferConnection()
+export const selectBufferChannel = async (channelId: string): Promise<BufferConnection> => {
+    const current = await readBufferConnection()
     if (!current) throw new Error('Connect Buffer before selecting an X channel.')
     if (!current.channels.some((channel) => channel.id === channelId)) {
         throw new Error('The selected X channel is no longer available. Refresh the channel list.')
     }
 
     const connection = { ...current, selectedChannelId: channelId }
-    saveBufferConnection(connection)
+    await saveBufferConnection(connection)
     return connection
 }
 
 export const disconnectBuffer = () => {
-    localStorage.removeItem(BUFFER_CONNECTION_KEY)
+    return removeSecret(BUFFER_CONNECTION_KEY)
 }
 
 type BufferAsset = { image?: { id: string }; video?: { id: string }; document?: { id: string; title: string } }
@@ -282,7 +281,7 @@ const uploadBufferMedia = async (connection: BufferConnection, file: Blob): Prom
 }
 
 const createBufferPost = async (posts: Array<{ content: string; media?: Array<{ x?: unknown }> }>) => {
-    const connection = readBufferConnection()
+    const connection = await readBufferConnection()
     if (!connection) throw new Error('Connect Buffer before posting to X.')
     if (!connection.channels.some((channel) => channel.id === connection.selectedChannelId)) {
         throw new Error('No X channel is selected. Reconnect Buffer or refresh its channels.')

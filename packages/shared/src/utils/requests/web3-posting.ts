@@ -71,7 +71,11 @@ export const submitPost = async ({
                 }
                 return { platform, ok: true }
             } catch (error) {
-                restoreLocalPostingConnections(store)
+                try {
+                    await restoreLocalPostingConnections(store)
+                } catch (restoreError) {
+                    console.error('Could not restore connections after posting:', restoreError)
+                }
                 const message = error instanceof Error ? error.message : 'Posting failed.'
                 status[platform] = { ok: false, message }
                 return { platform, ok: false, message }
@@ -159,7 +163,11 @@ export const submitThread = async ({
                 }
                 status[platform] = { ok: true, postedCount }
             } catch (error) {
-                restoreLocalPostingConnections(store)
+                try {
+                    await restoreLocalPostingConnections(store)
+                } catch (restoreError) {
+                    console.error('Could not restore connections after posting:', restoreError)
+                }
                 status[platform] = {
                     ok: false,
                     postedCount,

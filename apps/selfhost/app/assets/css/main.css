@@ -54,6 +54,10 @@ textarea {
   height: 16px;
 }
 
+html.dark .lens-icon img {
+  filter: brightness(0) invert(1);
+}
+
 html.dark {
   color-scheme: dark;
   background-color: #0f172a;

@@ -1,4 +1,5 @@
-export const LENS_ACCOUNT_KEY = 'localcrosspost.lens-account'
+import { readSecret, removeSecret, writeSecret } from './secret-storage'
+
 export const LENS_AUTH_SESSION_KEY = 'localcrosspost.lens-auth-session'
 
 export interface LensAuthSession {
@@ -10,7 +11,6 @@ export interface LensAuthSession {
     accountName?: string
     accountAvatarUrl?: string
 }
-
 export interface StoredLensAccountProfile {
     address: string
     handle?: string
@@ -18,8 +18,8 @@ export interface StoredLensAccountProfile {
     avatarUrl?: string
 }
 
-export const getStoredLensAuthSession = (): LensAuthSession | undefined => {
-    const stored = localStorage.getItem(LENS_AUTH_SESSION_KEY)
+export const getStoredLensAuthSession = async (): Promise<LensAuthSession | undefined> => {
+    const stored = await readSecret(LENS_AUTH_SESSION_KEY)
     if (!stored) return undefined
 
     try {
@@ -42,27 +42,22 @@ export const getStoredLensAuthSession = (): LensAuthSession | undefined => {
             ...(typeof session.accountAvatarUrl === 'string' ? { accountAvatarUrl: session.accountAvatarUrl } : {})
         }
     } catch (error) {
-        console.error('Read stored Lens session:', error)
-        localStorage.removeItem(LENS_AUTH_SESSION_KEY)
-        localStorage.removeItem(LENS_ACCOUNT_KEY)
-        return undefined
+        throw new Error('The saved Lens session is unreadable.', { cause: error })
     }
 }
 
-export const saveLensAuthSession = (session: LensAuthSession) => {
-    localStorage.setItem(LENS_AUTH_SESSION_KEY, JSON.stringify(session))
-    localStorage.setItem(LENS_ACCOUNT_KEY, session.accountAddress)
+export const saveLensAuthSession = async (session: LensAuthSession) => {
+    await writeSecret(LENS_AUTH_SESSION_KEY, JSON.stringify(session))
 }
 
-export const clearLensAuthSession = () => {
-    localStorage.removeItem(LENS_AUTH_SESSION_KEY)
-    localStorage.removeItem(LENS_ACCOUNT_KEY)
+export const clearLensAuthSession = async () => {
+    await removeSecret(LENS_AUTH_SESSION_KEY)
 }
 
-export const getStoredLensAccount = () => getStoredLensAuthSession()?.accountAddress || ''
+export const getStoredLensAccount = async () => (await getStoredLensAuthSession())?.accountAddress || ''
 
-export const getStoredLensAccountProfile = (): StoredLensAccountProfile | undefined => {
-    const session = getStoredLensAuthSession()
+export const getStoredLensAccountProfile = async (): Promise<StoredLensAccountProfile | undefined> => {
+    const session = await getStoredLensAuthSession()
     if (!session) return undefined
 
     return {

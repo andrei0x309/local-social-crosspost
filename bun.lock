@@ -19,6 +19,7 @@
         "@capacitor/splash-screen": "^9.0.2",
         "@ionic/vue": "^9.1.0",
         "@ionic/vue-router": "^9.1.0",
+        "capacitor-secure-storage-plugin": "0.15.0",
         "components": "*",
         "icons": "*",
         "ionicons": "^7.4.0",
@@ -95,7 +96,10 @@
         "@lens-chain/storage-client": "^1.0.6",
         "@lens-protocol/metadata": "^2.1.0",
         "@walletconnect/ethereum-provider": "^2.26.1",
+        "@walletconnect/keyvaluestorage": "^1.1.1",
+        "@walletconnect/safe-json": "^1.0.2",
         "aws4fetch": "^1.0.20",
+        "capacitor-secure-storage-plugin": "0.15.0",
         "viem": "^2.58.13",
       },
       "devDependencies": {
@@ -105,6 +109,7 @@
     },
   },
   "patchedDependencies": {
+    "capacitor-secure-storage-plugin@0.15.0": "patches/capacitor-secure-storage-plugin@0.15.0.patch",
     "send-intent@7.0.0": "patches/send-intent@7.0.0.patch",
   },
   "packages": {
@@ -1337,6 +1342,8 @@
     "caniuse-api": ["caniuse-api@4.0.0", "", { "dependencies": { "browserslist": "^4.0.0", "caniuse-lite": "^1.0.0" } }, "sha512-B0hQ1OLyJuHTQSOWXvwibWqM6DCoqJdvBA6X1S/53bd4XU7LJ1yurIPlrsouol3mw1jh9pGI4ivubSpmJeIqCA=="],
 
     "caniuse-lite": ["caniuse-lite@1.0.30001829", "", {}, "sha512-FeVvlaVr3r+cdHIYXyZhtVkqroSYjYaoNxItxQNjusurUE+IqODawDsbzk02HJgi2RdKiaGGFm+EKbXku+yITg=="],
+
+    "capacitor-secure-storage-plugin": ["capacitor-secure-storage-plugin@0.15.0", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-GvS6eKR5BM7ZtiHv1ajncgCdwSTlWk1yZWZqJDbX0PcNdYHXU5H2DwmKzX9wE35RvcgtQtyxfuUU0nxOYGHpDg=="],
 
     "caseless": ["caseless@0.12.0", "", {}, "sha512-4tYFyifaFfGacoiObjJegolkwSU4xQNGbVgUiNYVUxbQ2x2lUsFvY4hVgVzGiIe6WLOPqycWXA40l+PWsxthUw=="],
 

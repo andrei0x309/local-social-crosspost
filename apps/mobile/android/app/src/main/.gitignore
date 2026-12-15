@@ -1,1 +1,5 @@
-res
+/res/*
+!/res/xml/
+/res/xml/*
+!/res/xml/backup_rules.xml
+!/res/xml/data_extraction_rules.xml

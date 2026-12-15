@@ -53,16 +53,24 @@ signature. WalletConnect is used when there is no injected wallet; set
 The self-hosted app refreshes expired Bluesky and Lens sessions. It uploads images to
 Bluesky and Lens and uploads supported images, video, and PDF media to Buffer before
 publishing. Buffer channels are cached until explicitly refreshed to limit API calls.
-Android keeps its own provider connections locally; its Buffer key and channel
-selection are unencrypted in local storage, and native Android requests use
+Android keeps its own provider connections in encrypted secure storage backed
+by Android Keystore, including WalletConnect session storage. Connections from
+earlier development builds must be reconnected; old local-storage data is not
+migrated or removed automatically. To remove it, clear the app's Android data
+before reconnecting; this deletes all app data. Secure-storage data is excluded
+from Android backup and device transfer, so reconnect on a new device
+or after reinstalling. The mobile app's browser preview uses unencrypted local
+storage and is not a secure place for credentials. Native Android requests use
 Capacitor's HTTPS client.
+The pinned secure-storage plugin is patched to fail closed if Android Keystore
+or a storage write fails; retain that patch when updating the plugin.
 
 ### Temporary storage
 
 Each user can connect one S3-compatible bucket in the self-hosted app, and one
 separately on each Android device. The connection is checked by writing, reading
 through a signed URL, and deleting a small test object. Self-hosted credentials
-are encrypted in the database; Android stores them unencrypted in local storage.
+are encrypted in the database; Android stores them in secure storage.
 Use credentials limited to reading, writing and deleting the `localcrosspost/`
 prefix. Disconnect the current provider before connecting a different one.
 

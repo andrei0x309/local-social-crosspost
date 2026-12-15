@@ -29,7 +29,10 @@
     "@lens-chain/storage-client": "^1.0.6",
     "@lens-protocol/metadata": "^2.1.0",
     "@walletconnect/ethereum-provider": "^2.26.1",
+    "@walletconnect/keyvaluestorage": "^1.1.1",
+    "@walletconnect/safe-json": "^1.0.2",
     "aws4fetch": "^1.0.20",
+    "capacitor-secure-storage-plugin": "0.15.0",
     "viem": "^2.58.13"
   }
 }

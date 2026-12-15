@@ -12,5 +12,8 @@ project(':capacitor-browser').projectDir = new File('../../../node_modules/@capa
 include ':capacitor-splash-screen'
 project(':capacitor-splash-screen').projectDir = new File('../../../node_modules/@capacitor/splash-screen/android')
 
+include ':capacitor-secure-storage-plugin'
+project(':capacitor-secure-storage-plugin').projectDir = new File('../../../node_modules/capacitor-secure-storage-plugin/android')
+
 include ':send-intent'
 project(':send-intent').projectDir = new File('../../../node_modules/send-intent/android')

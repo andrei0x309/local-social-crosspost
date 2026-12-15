@@ -14,12 +14,18 @@ afterEach(() => {
 
 describe('Buffer Android media', () => {
     test('uploads a video and attaches the returned video asset to the post', async () => {
-        Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-            getItem: () => JSON.stringify({
+        const values: Record<string, string> = {
+            'cap_sec_localcrosspost.buffer-connection': btoa(JSON.stringify(JSON.stringify({
                 apiKey: 'test-token', selectedChannelId: 'channel',
                 channels: [{ id: 'channel', organizationId: 'organization' }], channelsCachedAt: 1
-            })
-        } })
+            })))
+        }
+        Object.defineProperties(values, {
+            getItem: { value: (key: string) => values[key] ?? null },
+            setItem: { value: (key: string, value: string) => { values[key] = value } },
+            removeItem: { value: (key: string) => { delete values[key] } }
+        })
+        Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: values })
         Object.defineProperty(globalThis, 'FileReader', { configurable: true, value: class {
             result = 'data:video/mp4;base64,AQID'
             onload?: () => void

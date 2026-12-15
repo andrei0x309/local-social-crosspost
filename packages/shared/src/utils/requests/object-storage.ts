@@ -1,4 +1,5 @@
 import { AwsClient } from 'aws4fetch'
+import { readSecret, removeSecret, writeSecret } from './secret-storage'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 export type StorageProvider = 's3' | 'r2' | 'tigris' | 'oci'
@@ -133,8 +134,8 @@ export const testStorageConnection = async (connection: StorageConnection) => {
     if (readError) throw readError
 }
 
-export const getStoredStorageConnection = (): StorageConnection | undefined => {
-    const stored = localStorage.getItem(STORAGE_KEY)
+export const getStoredStorageConnection = async (): Promise<StorageConnection | undefined> => {
+    const stored = await readSecret(STORAGE_KEY)
     if (!stored) return undefined
     const connection: StorageConnection = JSON.parse(stored)
     validateStorageConnection(connection)
@@ -142,9 +143,9 @@ export const getStoredStorageConnection = (): StorageConnection | undefined => {
 }
 
 export const connectStoredStorage = async (connection: StorageConnection) => {
-    if (getStoredStorageConnection()) throw new Error('Disconnect the current storage provider first.')
+    if (await getStoredStorageConnection()) throw new Error('Disconnect the current storage provider first.')
     await testStorageConnection(connection)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(connection))
+    await writeSecret(STORAGE_KEY, JSON.stringify(connection))
 }
 
-export const disconnectStoredStorage = () => localStorage.removeItem(STORAGE_KEY)
+export const disconnectStoredStorage = () => removeSecret(STORAGE_KEY)

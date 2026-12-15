@@ -3,10 +3,10 @@ import type { TPlatform } from '../../types/web3-posting'
 import type { Ref } from 'vue'
 import { getStoredLensAccount } from './local-posting-storage'
 import { isBufferConnected } from './buffer'
+import { readSecret, removeSecret, writeSecret } from './secret-storage'
 
 export const BLUESKY_SERVICE_URL = 'https://bsky.social'
 const LOCAL_ACCOUNTS_KEY = 'localcrosspost.local-posting-accounts'
-const PREVIOUS_LOCAL_ACCOUNTS_KEY = 'yup-live.local-posting-accounts'
 
 export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens', 'x']
 
@@ -41,60 +41,46 @@ class BlueskyApiError extends Error {
     }
 }
 
-const readLocalAccounts = (): LocalPostingAccounts => {
-    const stored = localStorage.getItem(LOCAL_ACCOUNTS_KEY)
-    const previousStored = stored === null
-        ? localStorage.getItem(PREVIOUS_LOCAL_ACCOUNTS_KEY)
-        : null
-    const parsed = JSON.parse(stored ?? previousStored ?? '{}') as LocalPostingAccounts
-    const accounts: LocalPostingAccounts = parsed.bsky ? { bsky: parsed.bsky } : {}
-    if (previousStored !== null || Object.keys(parsed).some((platform) => platform !== 'bsky')) {
-        saveLocalAccounts(accounts)
-    }
-    return accounts
+const readLocalAccounts = async (): Promise<LocalPostingAccounts> => {
+    const stored = await readSecret(LOCAL_ACCOUNTS_KEY)
+    const parsed = JSON.parse(stored ?? '{}') as LocalPostingAccounts
+    return parsed.bsky ? { bsky: parsed.bsky } : {}
 }
 
-const saveLocalAccounts = (accounts: LocalPostingAccounts) => {
+const saveLocalAccounts = async (accounts: LocalPostingAccounts) => {
     if (Object.keys(accounts).length === 0) {
-        localStorage.removeItem(LOCAL_ACCOUNTS_KEY)
-        localStorage.removeItem(PREVIOUS_LOCAL_ACCOUNTS_KEY)
+        await removeSecret(LOCAL_ACCOUNTS_KEY)
         return
     }
-    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts))
-    localStorage.removeItem(PREVIOUS_LOCAL_ACCOUNTS_KEY)
+    await writeSecret(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts))
 }
 
-const readSession = () => {
-    const session = readLocalAccounts().bsky
+const readSession = async () => {
+    const session = (await readLocalAccounts()).bsky
     if (!session?.accessJwt || !session.refreshJwt || !session.did) {
         throw new Error('Connect a Bluesky account before posting.')
     }
     return session
 }
 
-const writeSession = (session: BlueskySession) => {
-    const accounts = readLocalAccounts()
+const writeSession = async (session: BlueskySession) => {
+    const accounts = await readLocalAccounts()
     accounts.bsky = session
-    saveLocalAccounts(accounts)
+    await saveLocalAccounts(accounts)
 }
 
-export const restoreLocalPostingConnections = (store: IMainStore) => {
-    try {
-        const accounts = readLocalAccounts()
-        const connected = !!accounts.bsky
-        const lensConnected = Boolean(getStoredLensAccount())
-        store.userData.connected = {
-            farcaster: false,
-            threads: false,
-            mastodon: false,
-            ...store.userData.connected,
-            bsky: connected,
-            lens: lensConnected,
-            x: isBufferConnected()
-        }
-    } catch (error) {
-        console.error('Restore local posting accounts:', error)
-        if (store.userData.connected) store.userData.connected.bsky = false
+export const restoreLocalPostingConnections = async (store: IMainStore) => {
+    const accounts = await readLocalAccounts()
+    const connected = !!accounts.bsky
+    const lensConnected = Boolean(await getStoredLensAccount())
+    store.userData.connected = {
+        farcaster: false,
+        threads: false,
+        mastodon: false,
+        ...store.userData.connected,
+        bsky: connected,
+        lens: lensConnected,
+        x: await isBufferConnected()
     }
 }
 
@@ -121,14 +107,14 @@ const refreshSession = async (session: BlueskySession) => {
                 session.identifier || session.handle,
                 session.appPassword
             )
-            writeSession(renewed)
+            await writeSession(renewed)
             return renewed
         }
         throw error
     }
     const refreshed = await response.json() as BlueskySession
     const nextSession = { ...session, ...refreshed }
-    writeSession(nextSession)
+    await writeSession(nextSession)
     return nextSession
 }
 
@@ -148,7 +134,7 @@ const createSession = async (identifier: string, appPassword: string): Promise<B
 }
 
 const authenticatedRequest = async (path: string, init: RequestInit = {}) => {
-    let session = readSession()
+    let session = await readSession()
     const send = (accessJwt: string) => {
         const headers = new Headers(init.headers)
         headers.set('Authorization', `Bearer ${accessJwt}`)
@@ -164,9 +150,9 @@ const authenticatedRequest = async (path: string, init: RequestInit = {}) => {
             session = await refreshSession(session)
         } catch (error) {
             if (error instanceof BlueskyApiError && [400, 401].includes(error.status)) {
-                const accounts = readLocalAccounts()
+                const accounts = await readLocalAccounts()
                 delete accounts.bsky
-                saveLocalAccounts(accounts)
+                await saveLocalAccounts(accounts)
                 throw new Error('Your Bluesky session expired. Reconnect your account and try again.')
             }
             throw new Error('Could not refresh your Bluesky session. Check your connection and try again.')
@@ -224,7 +210,7 @@ export const submitBlueskyPost = async ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            repo: readSession().did,
+            repo: (await readSession()).did,
             collection: 'app.bsky.feed.post',
             record
         })
@@ -251,9 +237,9 @@ export const disconnectBlueSky = async ({
     if (isDisconnectFromBlueSky.value) return
     isDisconnectFromBlueSky.value = true
     try {
-        const accounts = readLocalAccounts()
+        const accounts = await readLocalAccounts()
         delete accounts.bsky
-        saveLocalAccounts(accounts)
+        await saveLocalAccounts(accounts)
         if (store.userData.connected) store.userData.connected.bsky = false
         isConnectedToBsky.value = false
         stackAlertSuccess('Disconnected from Bluesky. Its session was removed from this device.')
@@ -291,10 +277,10 @@ export const connectBlueSky = async ({
     isConnectToBsky.value = true
     try {
         const session = await createSession(bskyUser, bskyAppPassword)
-        writeSession(session)
+        await writeSession(session)
         if (store.userData.connected) store.userData.connected.bsky = true
         isConnectedToBsky.value = true
-        stackAlertSuccess(`Connected to Bluesky as @${session.handle}. Session tokens and the app password are stored locally (unencrypted).`)
+        stackAlertSuccess(`Connected to Bluesky as @${session.handle}.`)
         settingsModal.value = false
         return true
     } catch (error) {

@@ -2,6 +2,7 @@ import { chains } from '@lens-chain/sdk/viem'
 import { immutable, StorageClient } from '@lens-chain/storage-client'
 import { image, MediaImageMimeType, textOnly } from '@lens-protocol/metadata'
 import EthereumProvider from '@walletconnect/ethereum-provider'
+import { Capacitor } from '@capacitor/core'
 import { createWalletClient, custom, type Address, type EIP1193Provider, type Hex } from 'viem'
 import { sendEip712Transaction, sendTransaction } from 'viem/zksync'
 import type { IMainStore } from '../../types/store'
@@ -11,6 +12,7 @@ import {
     saveLensAuthSession,
     type LensAuthSession
 } from './local-posting-storage'
+import { walletConnectStorage } from './walletconnect-storage'
 
 const LENS_API_URL = 'https://api.lens.xyz/graphql'
 const WALLETCONNECT_PROJECT_ID = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID
@@ -108,7 +110,8 @@ const getWalletProvider = async (): Promise<WalletProvider> => {
         walletConnectProvider = await EthereumProvider.init({
             projectId: WALLETCONNECT_PROJECT_ID,
             chains: [LENS_CHAIN.id],
-            showQrModal: true
+            showQrModal: true,
+            ...(Capacitor.getPlatform() === 'android' ? { storage: walletConnectStorage } : {})
         }) as WalletProvider
     }
     return walletConnectProvider
@@ -118,7 +121,7 @@ const requestAddress = async (provider: WalletProvider, interactive: boolean) =>
     if (
         provider === walletConnectProvider
         && !provider.connected
-        && (interactive || getStoredLensAuthSession())
+        && (interactive || await getStoredLensAuthSession())
     ) {
         await provider.connect?.()
     } else if (interactive) {
@@ -215,7 +218,7 @@ const refreshLensSession = (session: LensAuthSession): Promise<LensAuthSession> 
                 || !result.accessToken
                 || !result.refreshToken
             ) {
-                clearLensAuthSession()
+                await clearLensAuthSession()
                 throw new Error(
                     result?.reason || 'Your Lens session expired. Reconnect your wallet and sign in again.'
                 )
@@ -226,7 +229,7 @@ const refreshLensSession = (session: LensAuthSession): Promise<LensAuthSession> 
                 accessToken: result.accessToken,
                 refreshToken: result.refreshToken
             }
-            saveLensAuthSession(refreshed)
+            await saveLensAuthSession(refreshed)
             return refreshed
         })().finally(() => {
             lensRefreshPromise = undefined
@@ -248,7 +251,7 @@ const accessTokenExpiresSoon = (accessToken: string) => {
 }
 
 const getValidLensSession = async () => {
-    const session = getStoredLensAuthSession()
+    const session = await getStoredLensAuthSession()
     if (!session) throw new Error('Connect and sign in to your Lens account before posting.')
     return accessTokenExpiresSoon(session.accessToken)
         ? refreshLensSession(session)
@@ -580,11 +583,11 @@ export const connectLens = async (
         accountName: account.name,
         accountAvatarUrl: account.avatarUrl
     }
-    saveLensAuthSession(authSession)
+    await saveLensAuthSession(authSession)
     try {
         await enableLensSignless(walletClient, connectedAddress)
     } catch (error) {
-        clearLensAuthSession()
+        await clearLensAuthSession()
         throw error
     }
     store.userData.connected ??= {
@@ -600,7 +603,7 @@ export const connectLens = async (
 }
 
 export const disconnectLens = async (store: IMainStore) => {
-    clearLensAuthSession()
+    await clearLensAuthSession()
     if (store.userData.connected) store.userData.connected.lens = false
     if (walletConnectProvider?.connected) await walletConnectProvider.disconnect?.()
 }
