@@ -4,7 +4,7 @@
     "useDefineForClassFields": true,
     "forceConsistentCasingInFileNames": true,
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "isolatedModules": false,
     "strict": true,
     "jsx": "preserve",
@@ -15,7 +15,6 @@
     "types": ["vite/client"],
     "skipLibCheck": true,
     "outDir": "./dist",
-    "baseUrl": ".",
   },
   "include": ["./**/*.js", "./**/*.ts", "./**/*.d.ts", "./**/*.tsx", "./**/*.vue", "./**/*.vue"],
   "exclude": ["node_modules", "dist", "build", "test", "example"]

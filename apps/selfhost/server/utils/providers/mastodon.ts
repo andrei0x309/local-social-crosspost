@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises'
-import { request as httpsRequest } from 'node:https'
+import { request as httpsRequest, type RequestOptions } from 'node:https'
 import { randomUUID } from 'node:crypto'
-import { isIP } from 'node:net'
+import { isIP, type TcpNetConnectOpts } from 'node:net'
 import ipaddr from 'ipaddr.js'
 import { createError } from 'h3'
 import { mastodonInstance, type MastodonRequest } from '../../../../../packages/shared/src/utils/requests/mastodon-api'
@@ -44,11 +44,12 @@ export const requestMastodon: MastodonRequest = async ({ url: value, method, tok
   }
   if (payload) headers['Content-Length'] = String(payload.length)
   return new Promise((resolve, reject) => {
-    const req = httpsRequest(url, {
+    const options: RequestOptions & Pick<TcpNetConnectOpts, 'autoSelectFamily'> = {
       method, headers, agent: false, family: address.family, autoSelectFamily: false,
       ...(literalFamily ? {} : { servername: hostname }),
       lookup: (_hostname, _options, callback) => callback(null, address.address, address.family)
-    }, (response) => {
+    }
+    const req = httpsRequest(url, options, (response) => {
       const chunks: Buffer[] = []
       let size = 0
       response.on('data', (chunk: Buffer) => {

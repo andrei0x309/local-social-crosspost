@@ -18,6 +18,12 @@ the self-hosted web app with `bun run dev` or build it with `bun run build`.
 `bun run build:all` builds every workspace; `bun run build:mobile` builds Android's
 web bundle.
 
+`bun run lint` runs Biome and `bun run format` formats supported files. Vue files
+remain on Prettier; generated Android and build files are excluded. Existing
+source code has Biome lint violations that have not yet been cleaned up.
+The standalone shared-package type-check also reports missing wallet libraries in
+discontinued Yup-era code; the current mobile and self-host app checks do not use it.
+
 The self-hosted app uses SQLite at `apps/selfhost/data/localcrosspost.db` by default.
 Set `APP_DATA_DIR` to change the data directory. Its AES-256-GCM key is generated
 there on first use, so back up the entire directory together. For Supabase or Neon,
@@ -35,7 +41,9 @@ bun run db:push
 
 The selected dialect follows `DATABASE_URL`: SQLite when empty, PostgreSQL when it
 contains a PostgreSQL URL. On first startup, the app creates its tables and allows
-one initial administrator signup. The administrator can then add other users.
+one initial administrator signup. The administrator can then add regular users or
+read-only demo users. Demo accounts have an isolated empty workspace and cannot
+publish, modify connections, export credentials, or change settings.
 
 To run with Docker, use `docker compose up --build` from the repository root and
 open `http://localhost:3000`. SQLite data and its generated encryption key persist
@@ -79,6 +87,36 @@ provider tokens and storage credentials. Some providers rotate session tokens: a
 copied session, especially Lens, may later require reconnecting on one device.
 Connection cards can be reordered using their drag handles (or arrow keys); the
 order is stored independently in each browser or on each Android device.
+The Android toolbar's settings button offers system, light, and dark themes and
+an option to remember selected posting platforms on that device.
+Android schedules a daily background refresh of Lens and direct Threads credentials
+using WorkManager when the device is online. Android may delay or suspend background
+work, especially after force-stop; open the app again to resume it. Failures are
+logged and retried. Bluesky can sign in again using its saved app password; Buffer,
+Farcaster, and Mastodon do not have a refreshable token in this app.
+
+For self-hosting, set `CREDENTIAL_REFRESH_SECRET` to 32–512 random URL-safe
+characters in the server environment (or the Docker Compose environment). Configure
+an external scheduler to call the global endpoint using GET or POST, for example
+every six minutes:
+
+```sh
+curl -X POST "https://YOUR_HOST/api/credentials/refresh?secret=YOUR_SECRET"
+```
+
+With an API prefix, use `/<prefix>/api/credentials/refresh` instead. Each run
+processes at most three non-demo accounts with Lens or direct Threads connections,
+ordered by their last refresh attempt; attempts are recorded even when they fail so
+other accounts are not starved. The endpoint permits one global run every five
+minutes. HTTP 200 can include failed results; monitor each account's response.
+A changed or disconnected connection is not overwritten by an older scheduled result.
+Imported sessions are independent: refreshing one device does not synchronize
+the other.
+
+The URL secret grants refresh access for all accounts. Use HTTPS, disable or redact
+query-string logging in the scheduler, proxy and server, and do not share the URL.
+Rotate the environment secret if it is exposed. Ordinary account API tokens cannot
+call the global scheduler.
 
 ### Temporary storage
 
@@ -120,6 +158,8 @@ The tester must grant `threads_basic` and `threads_content_publish`. Tokens
 expire after 60 days and can be refreshed after 24 hours; LocalCrosspost
 refreshes them while posting after the connection is at least 25 hours old.
 If the token or permissions expire, generate a new token and reconnect.
+For media, the app checks processing immediately and then uses bounded backoff;
+the actual processing time still depends on Threads.
 
 Text posts work without storage. For official API media posts, connect temporary
 storage first: LocalCrosspost uploads the files and sends Threads 24-hour signed
@@ -154,7 +194,21 @@ versioned developer API and may change. If a cast cannot be confirmed, check
 your connected profile before retrying.
 
 The self-hosted header includes a light/dark switch; its preference is saved in
-the browser.
+the browser. The Settings tab can remember selected posting platforms per account
+across browsers. The API tab creates and revokes account-scoped tokens for listing
+connection status and publishing posts; it includes request examples and limits.
+Tokens are shown only once and should be kept secret and used over HTTPS.
+An administrator can set an optional instance-wide external API prefix in Settings:
+for example, `private-api` changes token URLs to `/private-api/api/posts` and
+`/private-api/api/connections`. Existing token clients must update their URLs;
+the web app's internal API stays unchanged. A prefix reduces discoverability but is
+not authentication. The external X identifier is `x`; the old `buffer` input is
+accepted as a compatibility alias.
+
+Both composers can optionally copy the common text and media into independent
+platform-specific drafts. Posting progress is shown per platform; after a partial
+success, retrying targets failed platforms only. Check the destination first when
+a result is uncertain, to avoid duplicating a post.
 
 Build an Android debug APK from `apps/mobile`:
 

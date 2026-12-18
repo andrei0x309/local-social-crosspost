@@ -17,7 +17,7 @@ export interface ThreadsMedia {
     bytes: Uint8Array
 }
 
-const request = async <T>(url: string, token: string, parameters?: Record<string, string>): Promise<T> => {
+const request = async <T>(url: string, token: string, parameters?: Record<string, string>, signal?: AbortSignal): Promise<T> => {
     const body = parameters ? new URLSearchParams(parameters).toString() : undefined
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
     if (body !== undefined) headers['Content-Type'] = 'application/x-www-form-urlencoded'
@@ -35,7 +35,7 @@ const request = async <T>(url: string, token: string, parameters?: Record<string
             try { data = JSON.parse(data) } catch { throw new Error(`Threads returned an unreadable response (${status}).`) }
         }
     } else {
-        const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers, body, redirect: 'error' })
+        const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers, body, redirect: 'error', signal })
         status = response.status
         try { data = await response.json() } catch { throw new Error(`Threads returned an unreadable response (${status}).`) }
     }
@@ -56,10 +56,10 @@ export const connectThreadsToken = async (token: string): Promise<ThreadsSession
     return { accessToken, userId: profile.id, username: profile.username, refreshedAt: Date.now() }
 }
 
-export const refreshThreadsToken = async (session: ThreadsSession): Promise<ThreadsSession> => {
+export const refreshThreadsToken = async (session: ThreadsSession, signal?: AbortSignal): Promise<ThreadsSession> => {
     if (Date.now() - session.refreshedAt < 25 * 60 * 60 * 1000) return session
     const query = new URLSearchParams({ grant_type: 'th_refresh_token', access_token: session.accessToken })
-    const result = await request<{ access_token?: string }>(`${BASE}/refresh_access_token?${query}`, session.accessToken)
+    const result = await request<{ access_token?: string }>(`${BASE}/refresh_access_token?${query}`, session.accessToken, undefined, signal)
     if (!result.access_token) throw new Error('Threads did not return a refreshed token. Generate a new tester token and reconnect.')
     return { ...session, accessToken: result.access_token, refreshedAt: Date.now() }
 }
@@ -73,12 +73,12 @@ const container = async (session: ThreadsSession, fields: Record<string, string>
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const waitForContainer = async (session: ThreadsSession, id: string) => {
-    await wait(30_000)
-    for (let attempt = 0; attempt < 5; attempt++) {
+    const delays = [0, 2_000, 4_000, 8_000, 15_000, ...Array<number>(8).fill(30_000)]
+    for (const delay of delays) {
+        if (delay) await wait(delay)
         const result = await request<{ status?: string; error_message?: string }>(`${API}/${id}?fields=status,error_message`, session.accessToken)
         if (result.status === 'FINISHED' || result.status === 'PUBLISHED') return
         if (result.status !== 'IN_PROGRESS') throw new Error(`Threads container ${id}: ${result.error_message || result.status || 'unknown status'}.`)
-        if (attempt < 4) await wait(60_000)
     }
     throw new Error(`Threads container ${id} is still processing. Check Threads before retrying.`)
 }

@@ -9,6 +9,7 @@ services:
       APP_DATA_DIR: /data
       DATABASE_URL: ${DATABASE_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      CREDENTIAL_REFRESH_SECRET: ${CREDENTIAL_REFRESH_SECRET:-}
     ports:
       - "3000:3000"
     volumes:

@@ -34,3 +34,13 @@ export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull()
 })
+
+export const apiTokens = pgTable('api_tokens', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  uniqueIndex('api_tokens_hash_unique').on(table.tokenHash)
+])

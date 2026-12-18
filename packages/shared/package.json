@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@types/sortablejs": "^1.15.8",
+    "bun-types": "^1.4.5",
     "tsup": "^6.7.0",
     "typescript": "^5.9.3"
   },

@@ -265,6 +265,7 @@ export const makeSendData = (
             if (media.x) ret['x'] = media.x
             if (media.threads) ret['threads'] = media.threads
             if (media.farcaster) ret['farcaster'] = media.farcaster
+            if (media.mastodon) ret['mastodon'] = media.mastodon
             return ret
         }),
     } as ISendPostData;

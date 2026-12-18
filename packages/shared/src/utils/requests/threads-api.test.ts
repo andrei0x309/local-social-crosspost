@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { setTimeout as nodeSetTimeout } from 'node:timers'
 import { connectThreadsToken, publishThreads, refreshThreadsToken, type ThreadsSession } from './threads-api'
 import type { StorageConnection } from './object-storage'
 
@@ -10,6 +11,20 @@ const storage: StorageConnection = {
 }
 
 afterEach(() => { globalThis.fetch = originalFetch })
+
+const accelerateTimers = (delays?: number[]) => {
+    const original = globalThis.setTimeout
+    function run<T extends unknown[]>(callback: (...args: T) => void, ms?: number, ...args: T): NodeJS.Timeout
+    function run(callback: (_: void) => void, ms?: number): NodeJS.Timeout
+    function run(callback: TimerHandler, ms?: number, ...args: unknown[]): number
+    function run(callback: TimerHandler, ms?: number, ...args: unknown[]): NodeJS.Timeout | number {
+        if (typeof callback !== 'function') throw new Error('Expected a timer callback.')
+        delays?.push(Number(ms))
+        return nodeSetTimeout(callback, 0, ...args)
+    }
+    const accelerated: typeof setTimeout = Object.assign(run, { __promisify__: original.__promisify__ })
+    return spyOn(globalThis, 'setTimeout').mockImplementation(accelerated)
+}
 
 describe('Threads API', () => {
     test('validates tester profile and refreshes an older token', async () => {
@@ -28,8 +43,7 @@ describe('Threads API', () => {
     })
 
     test('uploads media to storage, waits for processing and cleans up after publication', async () => {
-        const timer = spyOn(globalThis, 'setTimeout').mockImplementation((callback, _ms, ...args) =>
-            setImmediate(callback, ...args) as unknown as ReturnType<typeof setTimeout>)
+        const timer = accelerateTimers()
         const calls: Array<{ url: string; method: string; body?: string }> = []
         globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             const url = input instanceof Request ? input.url : String(input)
@@ -43,12 +57,34 @@ describe('Threads API', () => {
         try {
             const result = await publishThreads(session, 'Hello', [{ filename: 'photo.jpg', mimeType: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]) }], storage)
             expect(result.id).toBe('900')
+            expect(timer).not.toHaveBeenCalled()
             const create = calls.find((call) => call.method === 'POST' && call.url.endsWith('/threads'))
             const form = new URLSearchParams(create?.body)
             expect(form.get('media_type')).toBe('IMAGE')
             expect(form.get('image_url')).toContain('X-Amz-Signature=')
             expect(calls.at(-1)?.method).toBe('DELETE')
             expect(calls.findIndex((call) => call.url.includes('threads_publish'))).toBeLessThan(calls.length - 1)
+        } finally {
+            timer.mockRestore()
+        }
+    })
+
+    test('checks immediately and backs off while media is processing', async () => {
+        const delays: number[] = []
+        const timer = accelerateTimers(delays)
+        let checks = 0
+        globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input)
+            const method = input instanceof Request ? input.method : init?.method || 'GET'
+            if (url.includes('r2.cloudflarestorage.com')) return new Response('', { status: 200 })
+            if (url.includes('threads_publish')) return Response.json({ id: '900' })
+            if (method === 'POST') return Response.json({ id: '456' })
+            return Response.json({ status: ++checks < 3 ? 'IN_PROGRESS' : 'FINISHED' })
+        }) as typeof fetch
+        try {
+            await publishThreads(session, 'Hello', [{ filename: 'photo.jpg', mimeType: 'image/jpeg', bytes: new Uint8Array([1]) }], storage)
+            expect(delays).toEqual([2000, 4000])
+            expect(checks).toBe(3)
         } finally {
             timer.mockRestore()
         }
@@ -62,8 +98,7 @@ describe('Threads API', () => {
     })
 
     test('reports uncertain publish outcome without deleting media', async () => {
-        const timer = spyOn(globalThis, 'setTimeout').mockImplementation((callback, _ms, ...args) =>
-            setImmediate(callback, ...args) as unknown as ReturnType<typeof setTimeout>)
+        const timer = accelerateTimers()
         let deleted = false
         globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             const url = input instanceof Request ? input.url : String(input)
@@ -84,8 +119,7 @@ describe('Threads API', () => {
     })
 
     test('creates a carousel for multiple uploaded files', async () => {
-        const timer = spyOn(globalThis, 'setTimeout').mockImplementation((callback, _ms, ...args) =>
-            setImmediate(callback, ...args) as unknown as ReturnType<typeof setTimeout>)
+        const timer = accelerateTimers()
         const forms: URLSearchParams[] = []
         let nextId = 100
         let deleted = 0

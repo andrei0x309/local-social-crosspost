@@ -42,14 +42,16 @@ class LensApiError extends Error {
 const requestLensApi = async <T>(
   query: string,
   variables: Record<string, unknown>,
-  accessToken?: string
+  accessToken?: string,
+  signal?: AbortSignal
 ) => {
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (accessToken) headers.set('X-Access-Token', accessToken)
   const response = await fetch(LENS_API_URL, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ query, variables })
+    body: JSON.stringify({ query, variables }),
+    signal
   })
   let result: { data?: T; errors?: Array<{ message?: string }> }
   try {
@@ -64,7 +66,7 @@ const requestLensApi = async <T>(
   return result.data
 }
 
-const refreshLensSession = async (session: LensSession) => {
+export const refreshLensSession = async (session: LensSession, signal?: AbortSignal) => {
   const data = await requestLensApi<{
     refresh?: {
       __typename: string
@@ -78,7 +80,7 @@ const refreshLensSession = async (session: LensSession) => {
       ... on AuthenticationTokens { accessToken refreshToken }
       ... on ForbiddenError { reason }
     }
-  }`, { request: { refreshToken: session.refreshToken } })
+  }`, { request: { refreshToken: session.refreshToken } }, undefined, signal)
   const response = data.refresh
   if (
     response?.__typename !== 'AuthenticationTokens'

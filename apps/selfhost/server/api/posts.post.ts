@@ -1,5 +1,5 @@
 import { createError, getRequestHeader, readMultipartFormData } from 'h3'
-import { assertSameOrigin, requireUser } from '../utils/auth'
+import { assertSameOrigin, requirePostingUser } from '../utils/auth'
 import { getConnection } from '../utils/repository'
 import { postBluesky } from '../utils/providers/bluesky'
 import { postBufferWithMedia } from '../utils/providers/buffer'
@@ -22,12 +22,14 @@ const errorMessage = (error: unknown) => {
 
 export default defineEventHandler(async (event) => {
   assertSameOrigin(event)
-  const user = await requireUser(event)
+  const user = await requirePostingUser(event)
   const contentLength = Number(getRequestHeader(event, 'content-length') || 0)
   if (contentLength > 105 * 1024 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'The post upload is larger than 105 MB.' })
   }
-  const { text, platforms, files } = readPostForm(await readMultipartFormData(event))
+  const { text, platforms: requestedPlatforms, files } = readPostForm(await readMultipartFormData(event))
+  const external = !!getRequestHeader(event, 'authorization')
+  const platforms = [...new Set(requestedPlatforms.map((platform) => platform === 'x' ? 'buffer' : platform))]
   if (!platforms.length || platforms.some((platform) => !['bsky', 'buffer', 'lens', 'threads', 'farcaster', 'mastodon'].includes(platform))) {
     throw createError({ statusCode: 400, statusMessage: 'Choose at least one supported connected platform.' })
   }
@@ -63,9 +65,9 @@ export default defineEventHandler(async (event) => {
         : platform === 'buffer' || platform === 'threads'
           ? await postBufferWithMedia(connection, text, files)
           : await postLens(connection, text, files)
-      return { platform, ok: true, post }
+      return { platform: external && platform === 'buffer' ? 'x' : platform, ok: true, post }
     } catch (error) {
-      return { platform, ok: false, error: errorMessage(error) }
+      return { platform: external && platform === 'buffer' ? 'x' : platform, ok: false, error: errorMessage(error) }
     }
   }))
   return { results }

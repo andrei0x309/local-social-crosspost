@@ -11,10 +11,15 @@
             />LocalCrosspost</span
           ></ion-title
         >
+        <ion-buttons slot="end">
+          <ion-button aria-label="Settings" @click="activeTab = 'settings'">
+            <ion-icon slot="icon-only" :icon="settingsOutline" />
+          </ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
-    <ion-content class="ion-padding">
-      <main class="mx-auto max-w-2xl py-4">
+    <ion-content class="ion-padding page-content">
+      <main class="mx-auto max-w-2xl pb-4">
         <section
           v-show="activeTab === 'crosspost'"
           id="crosspost-panel"
@@ -97,7 +102,7 @@
             </ion-card>
             <ion-card v-if="platform === 'farcaster'">
               <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"><FarcasterIcon class="h-6 w-6" />Farcaster</ion-card-title>
+                <ion-card-title class="flex items-center gap-2"><FarcasterIcon class="farcaster-monochrome h-6 w-6" />Farcaster</ion-card-title>
                 <ion-card-subtitle>{{ farcasterConnection ? "Connected on this device" : "Connect with a token or your FID wallet" }}</ion-card-subtitle>
               </ion-card-header>
               <ion-card-content>
@@ -126,7 +131,7 @@
                   ><img
                     src="/assets/icon/bluesky.svg"
                     alt=""
-                    class="h-6 w-6"
+                    class="platform-icon h-6 w-6"
                   />Bluesky</ion-card-title
                 >
                 <ion-card-subtitle>
@@ -193,21 +198,7 @@
                 </ion-card-subtitle>
               </ion-card-header>
               <ion-card-content>
-                <div v-if="isLensConnected" class="mb-4 flex items-center gap-3">
-                  <div
-                    class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-700 text-lg"
-                  >
-                    <img
-                      v-if="lensAccount?.avatarUrl"
-                      :src="lensAccount.avatarUrl"
-                      alt=""
-                      class="h-full w-full object-cover"
-                      @error="clearLensAvatar(lensAccount)"
-                    />
-                    <span v-else>{{
-                      lensAccount ? lensAccountInitial(lensAccount) : "L"
-                    }}</span>
-                  </div>
+                <div v-if="isLensConnected" class="mb-4 space-y-2">
                   <div class="min-w-0">
                     <p class="font-medium">
                       {{ lensAccount ? lensAccountLabel(lensAccount) : "Lens account" }}
@@ -291,7 +282,7 @@
             <ion-card v-if="platform === 'x'">
               <ion-card-header>
                 <ion-card-title class="flex items-center gap-2"
-                  ><img src="/assets/icon/x.svg" alt="" class="h-6 w-6" />X via
+                  ><img src="/assets/icon/x.svg" alt="" class="platform-icon h-6 w-6" />X via
                   Buffer</ion-card-title
                 >
                 <ion-card-subtitle>
@@ -362,7 +353,7 @@
 
             <ion-card v-if="platform === 'threads'">
               <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"><img src="/assets/icon/threads.svg" alt="" class="h-6 w-6" />Threads</ion-card-title>
+                <ion-card-title class="flex items-center gap-2"><img src="/assets/icon/threads.svg" alt="" class="platform-icon h-6 w-6" />Threads</ion-card-title>
                 <ion-card-subtitle>{{ threadsConnection ? "Connected on this device" : "Connect with a tester token or Buffer" }}</ion-card-subtitle>
               </ion-card-header>
               <ion-card-content>
@@ -401,7 +392,7 @@
 
             <ion-card>
               <ion-card-header>
-                <ion-card-title>Temporary media storage</ion-card-title>
+                <ion-card-title class="flex items-center gap-2"><ion-icon :icon="serverOutline" aria-hidden="true" />Temporary media storage</ion-card-title>
                 <ion-card-subtitle
                   >One S3-compatible provider per device</ion-card-subtitle
                 >
@@ -520,6 +511,25 @@
           </form>
         </section>
         <section
+          v-show="activeTab === 'settings'"
+          aria-label="Settings"
+        >
+          <h1 class="mb-4 text-2xl font-semibold">Settings</h1>
+          <label class="mb-5 flex items-center justify-between gap-4">
+            <span>Remember selected posting platforms</span>
+            <input type="checkbox" :checked="rememberPlatforms" @change="setRememberPlatforms(($event.target as HTMLInputElement).checked)" />
+          </label>
+          <label class="block">
+            <span class="mb-2 block">Theme</span>
+            <select class="theme-select w-full rounded border p-3" :value="theme" @change="changeTheme">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          <p v-if="preferenceError" role="alert" class="mt-3">{{ preferenceError }}</p>
+        </section>
+        <section
           v-show="activeTab === 'about'"
           id="about-panel"
           role="tabpanel"
@@ -590,6 +600,7 @@ import ConnectionOrderHandle from "shared/src/components/ConnectionOrderHandle.v
 import { CONNECTION_LABELS, useConnectionOrder } from "shared/src/utils/connection-order";
 import {
   IonButton,
+  IonButtons,
   IonCard,
   IonCardContent,
   IonCardHeader,
@@ -608,7 +619,8 @@ import {
   IonToast,
   IonToolbar,
 } from "@ionic/vue";
-import { chatbubbleEllipsesOutline, cloudDownloadOutline, linkOutline, informationCircleOutline } from "ionicons/icons";
+import { chatbubbleEllipsesOutline, cloudDownloadOutline, linkOutline, informationCircleOutline, settingsOutline, serverOutline } from "ionicons/icons";
+import { mobilePreferences } from "@/utils/preferences";
 import { useMainStore, openPostModal } from "@/store/main";
 import {
   connectBlueSky,
@@ -654,7 +666,12 @@ const tabs = [
   { id: "import", label: "Import", icon: cloudDownloadOutline },
   { id: "about", label: "About", icon: informationCircleOutline },
 ] as const;
-const activeTab = ref<(typeof tabs)[number]["id"]>("crosspost");
+const activeTab = ref<(typeof tabs)[number]["id"] | "settings">("crosspost");
+const { theme, rememberPlatforms, preferenceError, setRememberPlatforms } = mobilePreferences;
+const changeTheme = (event: Event) => {
+  const value = (event.target as HTMLSelectElement).value;
+  if (value === "system" || value === "light" || value === "dark") mobilePreferences.setTheme(value);
+};
 const connectionList = ref<HTMLElement | null>(null);
 const { order: connectionOrder, orderError, keyboardMove } = useConnectionOrder(connectionList);
 const store = useMainStore();
@@ -1088,12 +1105,28 @@ const disconnectLensAccount = async () => {
 const openComposer = () => {
   openPostModal({
     state: store,
-    platforms: LOCAL_POSTING_PLATFORMS,
+    platforms: rememberPlatforms.value ? mobilePreferences.selectedPlatforms.value : LOCAL_POSTING_PLATFORMS,
   });
 };
 </script>
 
 <style scoped>
+.page-content { --padding-top: 0px; }
+.theme-select {
+  background: var(--ion-item-background, var(--ion-background-color));
+  color: var(--ion-text-color);
+  border-color: var(--ion-color-step-300);
+}
+.page-content .text-stone-400,
+.page-content .text-stone-300 { color: var(--app-muted-color); }
+.platform-icon { filter: var(--app-platform-icon-filter); }
+:deep(.farcaster-monochrome circle) {
+  display: none;
+}
+
+:deep(.farcaster-monochrome path) {
+  fill: currentColor;
+}
 .lens-icon-mobile {
   display: inline-block;
   width: 31px;
@@ -1103,12 +1136,12 @@ const openComposer = () => {
 .lens-icon-mobile img {
   width: 80px;
   max-width: none;
-  filter: brightness(0) invert(1);
 }
+.lens-icon-mobile img { filter: var(--app-lens-icon-filter); }
 .mobile-tabs {
   display: flex;
   padding-bottom: var(--ion-safe-area-bottom, 0);
-  background: var(--ion-toolbar-background, #1f1f1f);
+  background: var(--ion-toolbar-background, var(--ion-background-color, #fff));
   border-top: 1px solid var(--ion-color-step-150, #383838);
 }
 .mobile-tabs button {

@@ -39,7 +39,7 @@ interface BlueskyPostRef {
 }
 
 class BlueskyApiError extends Error {
-    constructor(message: string, readonly status: number) {
+    constructor(message: string, readonly status: number, readonly code?: string) {
         super(message)
     }
 }
@@ -91,13 +91,15 @@ export const restoreLocalPostingConnections = async (store: IMainStore) => {
 
 const responseError = async (response: Response) => {
     let message = `${response.status} ${response.statusText}`.trim()
+    let code: string | undefined
     try {
         const body = await response.json() as { message?: string; error?: string }
+        code = body.error
         message = body.message ?? body.error ?? message
     } catch {
         // Keep the HTTP status when the provider does not return JSON.
     }
-    return new BlueskyApiError(message, response.status)
+    return new BlueskyApiError(message, response.status, code)
 }
 
 const refreshSession = async (session: BlueskySession) => {
@@ -112,12 +114,16 @@ const refreshSession = async (session: BlueskySession) => {
                 session.identifier || session.handle,
                 session.appPassword
             )
+            if (renewed.did !== session.did) throw new Error('Bluesky returned a different account. Reconnect your account.')
             await writeSession(renewed)
             return renewed
         }
         throw error
     }
     const refreshed = await response.json() as BlueskySession
+    if (!refreshed.accessJwt || !refreshed.refreshJwt || (refreshed.did && refreshed.did !== session.did)) {
+        throw new Error('Bluesky returned an invalid refreshed session.')
+    }
     const nextSession = { ...session, ...refreshed }
     await writeSession(nextSession)
     return nextSession
@@ -150,21 +156,20 @@ const authenticatedRequest = async (path: string, init: RequestInit = {}) => {
     }
 
     let response = await send(session.accessJwt)
-    if (response.status === 401) {
+    let failure = response.ok ? undefined : await responseError(response)
+    if (failure && (failure.status === 401 || failure.code === 'ExpiredToken')) {
         try {
             session = await refreshSession(session)
         } catch (error) {
             if (error instanceof BlueskyApiError && [400, 401].includes(error.status)) {
-                const accounts = await readLocalAccounts()
-                delete accounts.bsky
-                await saveLocalAccounts(accounts)
                 throw new Error('Your Bluesky session expired. Reconnect your account and try again.')
             }
-            throw new Error('Could not refresh your Bluesky session. Check your connection and try again.')
+            throw new Error(`Could not refresh your Bluesky session. ${error instanceof Error ? error.message : 'Check your connection and try again.'}`)
         }
         response = await send(session.accessJwt)
+        failure = response.ok ? undefined : await responseError(response)
     }
-    if (!response.ok) throw await responseError(response)
+    if (failure) throw failure
     return response
 }
 

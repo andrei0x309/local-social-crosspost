@@ -8,6 +8,13 @@
       "when": 1797212752460,
       "tag": "0000_easy_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797574304593,
+      "tag": "0001_clear_shriek",
+      "breakpoints": true
     }
   ]
 }

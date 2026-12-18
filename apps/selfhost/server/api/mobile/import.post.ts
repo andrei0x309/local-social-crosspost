@@ -18,6 +18,9 @@ export default defineEventHandler(async (event) => {
   if (!user || !await verifyPassword(password, user.passwordHash)) {
     throw createError({ statusCode: 401, statusMessage: 'Invalid username or password.' })
   }
+  if (user.role === 'demo') {
+    throw createError({ statusCode: 403, statusMessage: 'Demo accounts are read-only.' })
+  }
   const connections = await listConnections(user.id)
   if (connections.some(({ platform }) => !supported.has(platform))) {
     throw createError({ statusCode: 422, statusMessage: 'This server has connections that this mobile import does not support.' })

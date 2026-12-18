@@ -19,6 +19,7 @@ export interface IStoreUserData {
   }
   bio?: string
   fullname?: string
+  isTwitterBlue?: boolean
   isOwner?: boolean
 }
 

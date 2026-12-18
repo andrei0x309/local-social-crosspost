@@ -1,6 +1,6 @@
-import { createError, deleteCookie, getCookie, getRequestHeader, getRequestURL, setCookie, type H3Event } from 'h3'
+import { createError, deleteCookie, getCookie, getRequestHeader, getRequestURL, getRouterParam, setCookie, type H3Event } from 'h3'
 import { randomBytes } from 'node:crypto'
-import { createSession, deleteSession, findSessionUser } from './repository'
+import { createSession, deleteSession, findApiTokenUser, findSessionUser, getApiPrefix } from './repository'
 import { hashSessionToken } from './crypto'
 
 const SESSION_COOKIE = 'localcrosspost_session'
@@ -62,6 +62,9 @@ export const getAuthenticatedUser = async (event: H3Event): Promise<Authenticate
 export const requireUser = async (event: H3Event) => {
   const user = await getAuthenticatedUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to continue.' })
+  if (user.role === 'demo' && !['GET', 'HEAD', 'OPTIONS'].includes(event.method)) {
+    throw createError({ statusCode: 403, statusMessage: 'Demo accounts are read-only.' })
+  }
   return user
 }
 
@@ -70,5 +73,22 @@ export const requireAdmin = async (event: H3Event) => {
   if (user.role !== 'admin') {
     throw createError({ statusCode: 403, statusMessage: 'Administrator access is required.' })
   }
+  return user
+}
+
+export const requirePostingUser = async (event: H3Event) => {
+  const authorization = getRequestHeader(event, 'authorization')
+  const routePrefix = getRouterParam(event, 'prefix')
+  if (routePrefix !== undefined || authorization) {
+    const prefix = await getApiPrefix()
+    if ((routePrefix !== undefined && (!prefix || routePrefix !== prefix)) || (routePrefix === undefined && prefix)) {
+      throw createError({ statusCode: 404, statusMessage: 'Not found.' })
+    }
+    if (!authorization) throw createError({ statusCode: 401, statusMessage: 'API token required.' })
+  }
+  if (!authorization) return requireUser(event)
+  const match = /^Bearer (lc_[A-Za-z0-9_-]{43})$/.exec(authorization)
+  const user = match ? await findApiTokenUser(hashSessionToken(match[1]!)) : undefined
+  if (!user || user.role === 'demo') throw createError({ statusCode: 401, statusMessage: 'Invalid API token.' })
   return user
 }

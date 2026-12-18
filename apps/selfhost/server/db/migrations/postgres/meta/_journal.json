@@ -8,6 +8,13 @@
       "when": 1797212895580,
       "tag": "0000_rainy_reaper",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797574291672,
+      "tag": "0001_futuristic_talisman",
+      "breakpoints": true
     }
   ]
 }
