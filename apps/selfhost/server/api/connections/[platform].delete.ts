@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
   assertSameOrigin(event)
   const user = await requireUser(event)
   const platform = getRouterParam(event, 'platform')
-  if (!platform || !['bsky', 'buffer', 'lens', 'storage'].includes(platform)) {
+  if (!platform || !['bsky', 'buffer', 'lens', 'storage', 'threads', 'farcaster'].includes(platform)) {
     throw createError({ statusCode: 404, statusMessage: 'Connection not found.' })
   }
   await deleteConnection(user.id, platform)

@@ -2,8 +2,14 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: { enabled: false },
   devServer: {
-    port: 4566,
-    https: true
+    port: 4566
+  },
+  vite: {
+    server: {
+      allowedHosts: [
+        'tun-4566.flashsoft.eu'
+      ]
+    }
   },
   colorMode: {
     preference: 'light',

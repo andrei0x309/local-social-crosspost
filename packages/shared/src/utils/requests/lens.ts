@@ -3,7 +3,7 @@ import { immutable, StorageClient } from '@lens-chain/storage-client'
 import { image, MediaImageMimeType, textOnly } from '@lens-protocol/metadata'
 import EthereumProvider from '@walletconnect/ethereum-provider'
 import { Capacitor } from '@capacitor/core'
-import { createWalletClient, custom, type Address, type EIP1193Provider, type Hex } from 'viem'
+import { createWalletClient, custom, stringToHex, type Address, type EIP1193Provider, type Hex } from 'viem'
 import { sendEip712Transaction, sendTransaction } from 'viem/zksync'
 import type { IMainStore } from '../../types/store'
 import {
@@ -132,6 +132,14 @@ const requestAddress = async (provider: WalletProvider, interactive: boolean) =>
     const address = accounts[0]
     if (!address) throw new Error('No wallet account was authorized for Lens.')
     return address as Address
+}
+
+export const signWalletMessage = async (message: string): Promise<string> => {
+    const provider = await getWalletProvider()
+    const address = await requestAddress(provider, true)
+    const signature = await provider.request({ method: 'personal_sign', params: [stringToHex(message), address] })
+    if (typeof signature !== 'string') throw new Error('The wallet did not return a signature.')
+    return signature
 }
 
 const ensureLensNetwork = async (provider: WalletProvider) => {

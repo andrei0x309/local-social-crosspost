@@ -39,7 +39,10 @@
                 </div>
                 <p class="mb-3 text-xs text-gray-500">
                   Posts are sent from this device. X posts use the selected Buffer channel.
-                  Videos are currently supported only for X via Buffer (up to 100 MB).
+                  Threads API media requires temporary storage. Threads accepts JPEG/PNG
+                  up to 8 MB and MP4/MOV up to 100 MB, and can take several minutes.
+                  Farcaster accepts up to two images or videos.
+                  Bluesky and Lens accept images only.
                 </p>
                 <div class="relative mb-4">
                   <Alert

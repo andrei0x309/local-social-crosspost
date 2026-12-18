@@ -1,4 +1,4 @@
-export type TPlatform = 'bsky' | 'lens' | 'x'
+export type TPlatform = 'bsky' | 'lens' | 'x' | 'threads' | 'farcaster'
 
 export type TMedia = Partial<Record<TPlatform, string | Blob>>
 

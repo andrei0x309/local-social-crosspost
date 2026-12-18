@@ -42,7 +42,8 @@ open `http://localhost:3000`. SQLite data and its generated encryption key persi
 in the `localcrosspost-data` volume. For a serverless PostgreSQL deployment, set
 `DATABASE_URL` and `APP_ENCRYPTION_KEY` in the host's environment instead.
 
-The self-hosted web app supports Bluesky, Lens, and X via Buffer. It encrypts provider
+The self-hosted web app supports Bluesky, Lens, Farcaster, X via Buffer, and Threads via
+Buffer or the official Threads API. It encrypts provider
 passwords, API keys, and access/refresh tokens in the database with AES-256-GCM. Lens
 uses the Palus public Lens app ID; it does not require you to register your own app.
 The wallet signs an authentication challenge and enables Signless on the selected Lens
@@ -59,8 +60,7 @@ earlier development builds must be reconnected; old local-storage data is not
 migrated or removed automatically. To remove it, clear the app's Android data
 before reconnecting; this deletes all app data. Secure-storage data is excluded
 from Android backup and device transfer, so reconnect on a new device
-or after reinstalling. The mobile app's browser preview uses unencrypted local
-storage and is not a secure place for credentials. Native Android requests use
+or after reinstalling. Native Android requests use
 Capacitor's HTTPS client.
 The pinned secure-storage plugin is patched to fail closed if Android Keystore
 or a storage write fails; retain that patch when updating the plugin.
@@ -88,11 +88,55 @@ Storage helpers create unguessable object names under `localcrosspost/` and
 The app does not change bucket settings and URL expiry does **not** delete objects.
 Configure an object lifecycle rule for that prefix to expire files within seven
 days. Disconnecting does not remove previously uploaded files. Existing Buffer
-uploads go directly to Buffer and do not require a storage connection; the storage
-helper is available for future integrations that require a downloadable URL.
+uploads go directly to Buffer and do not require a storage connection; the
+official Threads API uses the storage connection for media.
+
+### Threads
+
+Choose either Buffer or the official API for the Threads connection. To use
+Buffer, connect a Threads channel in Buffer and enter your Buffer API key.
+Channel discovery is cached separately from X and only refreshed on request.
+
+For the official API, create a Meta app with the Threads use case. Add your
+account as a Threads Tester, accept the invitation in Threads website
+permissions, and generate a long-lived user access token in the Threads app
+dashboard. Paste the token into LocalCrosspost; do not enter the app secret.
+The tester must grant `threads_basic` and `threads_content_publish`. Tokens
+expire after 60 days and can be refreshed after 24 hours; LocalCrosspost
+refreshes them while posting after the connection is at least 25 hours old.
+If the token or permissions expire, generate a new token and reconnect.
+
+Text posts work without storage. For official API media posts, connect temporary
+storage first: LocalCrosspost uploads the files and sends Threads 24-hour signed
+URLs. JPEG/PNG images are limited to 8 MB, and MP4/MOV videos to 100 MB in
+this app. Up to 10 files form a carousel. Successful posts trigger cleanup;
+failed or interrupted posts can leave files for the bucket lifecycle rule.
+Buffer uses its own upload API instead. Multi-post threads on the Threads
+platform are not supported yet.
+
+Meta can take several minutes to process media. Keep the app open while posting.
+Self-hosted servers and serverless hosts must allow long-running requests
+(potentially up to nine minutes for a carousel); a host with a shorter request
+timeout may interrupt publishing. If publication cannot be confirmed, check
+Threads before retrying to avoid duplicate posts.
 
 Buffer media uploads support images up to 10 MB (GIFs up to 15 MB), and videos
 up to 100 MB in this app. Bluesky and Lens currently accept images only.
+
+### Farcaster
+
+Connect using an existing Farcaster API token or sign with the wallet that owns
+your FID. The wallet flow creates a long-lived token with the same 1,000-day
+requested lifetime as the Farcaster login example. This token grants access to
+your Farcaster account, not just posting; keep it private. Disconnecting removes
+the local copy but does not revoke the token with Farcaster.
+
+Farcaster posts support up to 1,024 UTF-8 bytes and two image or video embeds.
+Images (up to 10 MB) and videos (up to 5 MB) are uploaded to Farcaster's media
+hosting rather than temporary storage. Multi-post threads on Farcaster are not
+supported. Farcaster's client API and upload endpoints are not a public,
+versioned developer API and may change. If a cast cannot be confirmed, check
+your connected profile before retrying.
 
 The self-hosted header includes a light/dark switch; its preference is saved in
 the browser.

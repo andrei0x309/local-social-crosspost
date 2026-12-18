@@ -4,11 +4,13 @@ import type { Ref } from 'vue'
 import { getStoredLensAccount } from './local-posting-storage'
 import { isBufferConnected } from './buffer'
 import { readSecret, removeSecret, writeSecret } from './secret-storage'
+import { getLocalThreadsConnection } from './local-threads'
+import { getLocalFarcasterConnection } from './local-farcaster'
 
 export const BLUESKY_SERVICE_URL = 'https://bsky.social'
 const LOCAL_ACCOUNTS_KEY = 'localcrosspost.local-posting-accounts'
 
-export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens', 'x']
+export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens', 'x', 'threads', 'farcaster']
 
 interface BlueskySession {
     did: string
@@ -47,6 +49,8 @@ const readLocalAccounts = async (): Promise<LocalPostingAccounts> => {
     return parsed.bsky ? { bsky: parsed.bsky } : {}
 }
 
+export const getStoredBlueskyHandle = async () => (await readLocalAccounts()).bsky?.handle
+
 const saveLocalAccounts = async (accounts: LocalPostingAccounts) => {
     if (Object.keys(accounts).length === 0) {
         await removeSecret(LOCAL_ACCOUNTS_KEY)
@@ -74,10 +78,10 @@ export const restoreLocalPostingConnections = async (store: IMainStore) => {
     const connected = !!accounts.bsky
     const lensConnected = Boolean(await getStoredLensAccount())
     store.userData.connected = {
-        farcaster: false,
-        threads: false,
         mastodon: false,
         ...store.userData.connected,
+        farcaster: Boolean(await getLocalFarcasterConnection()),
+        threads: Boolean(await getLocalThreadsConnection()),
         bsky: connected,
         lens: lensConnected,
         x: await isBufferConnected()

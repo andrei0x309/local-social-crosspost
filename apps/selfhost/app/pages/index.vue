@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { LensAccountChoices, LensAvailableAccount } from '../../../../packages/shared/src/utils/requests/lens'
 import type { StorageProvider } from '../../../../packages/shared/src/utils/requests/object-storage'
+import { bufferProfileUrl, profileUrl } from '../../../../packages/shared/src/utils/requests/profile-url'
+import { createFarcasterAuthRequest, farcasterAuthMessage } from '../../../../packages/shared/src/utils/requests/farcaster-api'
 
 type AuthUser = {
   id: string
@@ -28,10 +30,14 @@ type ConnectionSummary = {
       id: string
       name: string
       displayName?: string | null
+      externalLink?: string | null
       organizationId: string
     }>
     selectedChannelId?: string
     channelsCachedAt?: number
+    mode?: 'direct' | 'buffer'
+    username?: string
+    fid?: number
     provider?: StorageProvider
     bucket?: string
   }
@@ -56,6 +62,9 @@ const adminError = ref('')
 const adminBusy = ref(false)
 const blueskyForm = reactive({ identifier: '', appPassword: '' })
 const bufferApiKey = ref('')
+const threadsMode = ref<'direct' | 'buffer'>('direct')
+const threadsCredential = ref('')
+const farcasterToken = ref('')
 const storageForm = reactive({ provider: 'r2' as StorageProvider, endpoint: '', region: 'auto', bucket: '', accessKeyId: '', secretAccessKey: '' })
 const lensChoices = ref<LensAccountChoices>()
 const lensError = ref('')
@@ -66,7 +75,7 @@ const mediaFiles = ref<File[]>([])
 const selectedPlatforms = ref<string[]>([])
 const postBusy = ref(false)
 const postError = ref('')
-const postResults = ref<Array<{ platform: string; ok: boolean; error?: string; post?: { uri?: string; id?: string; hash?: string } }>>([])
+const postResults = ref<Array<{ platform: string; ok: boolean; error?: string; post?: { uri?: string; id?: string; hash?: string; warning?: string } }>>([])
 const { data: users, refresh: refreshUsers } = await useFetch<UserSummary[]>('/api/admin/users', {
   immediate: false,
   watch: false
@@ -81,6 +90,17 @@ const isConnected = (platform: string) =>
 
 const connectionFor = (platform: string) =>
   connections.value?.find((connection) => connection.platform === platform)
+
+const connectedProfileUrl = (platform: 'bsky' | 'lens' | 'buffer' | 'threads' | 'farcaster') => {
+  const metadata = connectionFor(platform)?.metadata
+  if (!metadata) return undefined
+  if (platform === 'bsky') return profileUrl('bsky', metadata.did || metadata.handle)
+  if (platform === 'lens') return profileUrl('lens', metadata.accountHandle)
+  if (platform === 'farcaster') return profileUrl('farcaster', metadata.username)
+  if (platform === 'threads' && metadata.mode === 'direct') return profileUrl('threads', metadata.username)
+  const channel = metadata.channels?.find(({ id }) => id === metadata.selectedChannelId)
+  return bufferProfileUrl(platform === 'buffer' ? 'x' : 'threads', channel)
+}
 
 watch(() => authState.value?.user?.id, (userId) => {
   if (userId) refreshConnections()
@@ -127,6 +147,71 @@ const connectBuffer = async () => {
     await refreshConnections()
   } catch (error) {
     connectionError.value = error instanceof Error ? error.message : 'Unable to connect Buffer.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const connectThreads = async () => {
+  connectionBusy.value = 'threads'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/threads', { method: 'POST', body: { mode: threadsMode.value, credential: threadsCredential.value } })
+    threadsCredential.value = ''
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to connect Threads.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const connectFarcaster = async (wallet: boolean) => {
+  connectionBusy.value = 'farcaster'
+  connectionError.value = ''
+  try {
+    let body: { token: string } | { authRequest: ReturnType<typeof createFarcasterAuthRequest>; signature: string }
+    if (wallet) {
+      const authRequest = createFarcasterAuthRequest()
+      const { signWalletMessage } = await import('../../../../packages/shared/src/utils/requests/lens')
+      const signature = await signWalletMessage(farcasterAuthMessage(authRequest))
+      body = { authRequest, signature }
+    } else {
+      body = { token: farcasterToken.value }
+    }
+    await $fetch('/api/connections/farcaster', { method: 'POST', body })
+    farcasterToken.value = ''
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to connect Farcaster.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const changeThreadsChannel = async (event: Event) => {
+  const channelId = (event.target as HTMLSelectElement).value
+  if (!channelId) return
+  connectionBusy.value = 'threads'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/threads/channel', { method: 'POST', body: { channelId } })
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to select the Threads channel.'
+  } finally {
+    connectionBusy.value = ''
+  }
+}
+
+const refreshThreadsChannels = async () => {
+  connectionBusy.value = 'threads'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/threads/refresh', { method: 'POST' })
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to refresh Threads channels.'
   } finally {
     connectionBusy.value = ''
   }
@@ -418,6 +503,27 @@ watch(() => authState.value?.user?.role, (role) => {
           <article class="surface flex flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+                <UIcon name="simple-icons:farcaster" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Farcaster</h2>
+            </div>
+            <template v-if="isConnected('farcaster')">
+              <p class="muted mt-4 text-sm">Connected as @{{ connectionFor('farcaster')?.metadata.username }}</p>
+              <a v-if="connectedProfileUrl('farcaster')" :href="connectedProfileUrl('farcaster')" target="_blank" rel="noopener noreferrer" class="mt-2 text-sm text-indigo-600 underline">Open Farcaster profile</a>
+              <UButton class="mt-4" color="neutral" variant="outline" :loading="connectionBusy === 'farcaster'" @click="disconnect('farcaster')">Disconnect</UButton>
+            </template>
+            <template v-else>
+              <p class="muted mt-4 text-sm">Paste a Farcaster token or sign with the wallet that owns your FID. Wallet login requests a 1,000-day token with access to your account, not just posting. Disconnecting here does not revoke it.</p>
+              <form class="mt-4 space-y-3" @submit.prevent="connectFarcaster(false)">
+                <UInput v-model="farcasterToken" class="w-full" placeholder="Farcaster token" type="password" autocomplete="new-password" required />
+                <UButton type="submit" block :loading="connectionBusy === 'farcaster'">Connect token</UButton>
+              </form>
+              <UButton class="mt-3" block color="neutral" variant="outline" :loading="connectionBusy === 'farcaster'" @click="connectFarcaster(true)">Connect wallet</UButton>
+            </template>
+          </article>
+          <article class="surface flex flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
                 <UIcon name="simple-icons:bluesky" class="size-5" />
               </span>
               <h2 class="font-semibold text-slate-950">Bluesky</h2>
@@ -425,6 +531,7 @@ watch(() => authState.value?.user?.role, (role) => {
             <p class="muted mt-4 text-sm">
               {{ isConnected('bsky') ? `Connected as @${connectionFor('bsky')?.metadata.handle}` : 'Use a Bluesky app password; your account password is never needed.' }}
             </p>
+            <a v-if="connectedProfileUrl('bsky')" :href="connectedProfileUrl('bsky')" target="_blank" rel="noopener noreferrer" class="mt-2 text-sm text-indigo-600 underline">Open Bluesky profile</a>
             <form v-if="!isConnected('bsky')" class="mt-4 space-y-3" @submit.prevent="connectBluesky">
               <UInput v-model="blueskyForm.identifier" class="w-full" placeholder="Handle or email" autocomplete="username" required />
               <UInput v-model="blueskyForm.appPassword" class="w-full" placeholder="App password" type="password" autocomplete="new-password" required />
@@ -465,6 +572,7 @@ watch(() => authState.value?.user?.role, (role) => {
                   ? new Date(connectionFor('buffer')!.metadata.channelsCachedAt!).toLocaleString()
                   : 'channel list' }}
               </p>
+              <a v-if="connectedProfileUrl('buffer')" :href="connectedProfileUrl('buffer')" target="_blank" rel="noopener noreferrer" class="block text-sm text-indigo-600 underline">Open X profile</a>
               <div class="flex gap-2">
                 <UButton class="flex-1" color="neutral" variant="outline" :loading="connectionBusy === 'buffer'" @click="refreshBuffer">Refresh channels</UButton>
                 <UButton color="neutral" variant="outline" :loading="connectionBusy === 'buffer'" @click="disconnect('buffer')">Disconnect</UButton>
@@ -486,6 +594,7 @@ watch(() => authState.value?.user?.role, (role) => {
             <p v-if="isConnected('lens')" class="muted mt-1 text-xs">
               {{ shortAddress(connectionFor('lens')?.metadata.accountAddress) }}
             </p>
+            <a v-if="connectedProfileUrl('lens')" :href="connectedProfileUrl('lens')" target="_blank" rel="noopener noreferrer" class="mt-2 text-sm text-indigo-600 underline">Open Lens profile</a>
             <div v-if="isConnected('lens')" class="mt-4">
               <UButton color="neutral" variant="outline" :loading="connectionBusy === 'lens'" @click="disconnect('lens')">
                 Disconnect
@@ -518,6 +627,41 @@ watch(() => authState.value?.user?.role, (role) => {
               Connect Lens
             </UButton>
             <p v-if="lensError" role="alert" class="mt-3 text-sm text-red-600">{{ lensError }}</p>
+          </article>
+          <article class="surface flex flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+                <UIcon name="simple-icons:threads" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Threads</h2>
+            </div>
+            <template v-if="!isConnected('threads')">
+              <p class="muted mt-4 text-sm">Connect a Meta tester token or a Threads channel through Buffer.</p>
+              <form class="mt-4 space-y-3" @submit.prevent="connectThreads">
+                <select v-model="threadsMode" aria-label="Threads connection method" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                  <option value="direct">Official Threads API</option>
+                  <option value="buffer">Buffer</option>
+                </select>
+                <p v-if="threadsMode === 'direct'" class="muted text-xs">Add and accept a Threads tester in your Meta app, then generate a long-lived token in the Threads dashboard. Media posts require temporary storage.</p>
+                <UInput v-model="threadsCredential" class="w-full" :placeholder="threadsMode === 'direct' ? 'Long-lived tester token' : 'Buffer API key'" type="password" autocomplete="new-password" required />
+                <UButton type="submit" block :loading="connectionBusy === 'threads'">Connect Threads</UButton>
+              </form>
+            </template>
+            <template v-else>
+              <p class="muted mt-4 text-sm">
+                {{ connectionFor('threads')?.metadata.mode === 'direct' ? `Connected as @${connectionFor('threads')?.metadata.username} via Threads API` : 'Connected via Buffer. Channels are cached until refreshed.' }}
+              </p>
+              <a v-if="connectedProfileUrl('threads')" :href="connectedProfileUrl('threads')" target="_blank" rel="noopener noreferrer" class="mt-2 text-sm text-indigo-600 underline">Open Threads profile</a>
+              <select v-if="connectionFor('threads')?.metadata.mode === 'buffer'" class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                :value="connectionFor('threads')?.metadata.selectedChannelId" :disabled="connectionBusy === 'threads'"
+                aria-label="Select Threads channel" @change="changeThreadsChannel">
+                <option v-for="channel in connectionFor('threads')?.metadata.channels || []" :key="channel.id" :value="channel.id">{{ channel.displayName || channel.name }}</option>
+              </select>
+              <div class="mt-4 flex gap-2">
+                <UButton v-if="connectionFor('threads')?.metadata.mode === 'buffer'" color="neutral" variant="outline" :loading="connectionBusy === 'threads'" @click="refreshThreadsChannels">Refresh channels</UButton>
+                <UButton color="neutral" variant="outline" :loading="connectionBusy === 'threads'" @click="disconnect('threads')">Disconnect</UButton>
+              </div>
+            </template>
           </article>
         </div>
 
@@ -569,12 +713,14 @@ watch(() => authState.value?.user?.role, (role) => {
           <p class="muted mt-1 text-sm">Choose the connected platforms where you want to publish.</p>
         </div>
         <UTextarea v-model="postText" class="w-full" :rows="7" placeholder="What would you like to share?" />
-        <p class="muted mt-2 text-sm">X via Buffer accepts images and videos up to 100 MB. Bluesky and Lens currently accept images only.</p>
+        <p class="muted mt-2 text-sm">Threads API media uses temporary storage (JPEG/PNG up to 8 MB, MP4/MOV up to 100 MB) and can take several minutes to process. Farcaster accepts up to two images or videos. Bluesky and Lens currently accept images only.</p>
         <div class="mt-5 flex flex-wrap gap-4">
           <label v-for="platform in [
             { id: 'bsky', name: 'Bluesky' },
             { id: 'buffer', name: 'X via Buffer' },
-            { id: 'lens', name: 'Lens' }
+            { id: 'lens', name: 'Lens' },
+            { id: 'threads', name: 'Threads' },
+            { id: 'farcaster', name: 'Farcaster' }
           ]" :key="platform.id" class="flex items-center gap-2 text-sm text-slate-700">
             <input v-model="selectedPlatforms" type="checkbox" :value="platform.id" :disabled="!isConnected(platform.id)" class="size-4 accent-indigo-600">
             {{ platform.name }}
@@ -601,8 +747,9 @@ watch(() => authState.value?.user?.role, (role) => {
         <div v-if="postResults.length" class="mt-5 space-y-2" aria-live="polite">
           <p v-for="result in postResults" :key="result.platform" class="rounded-lg p-3 text-sm"
              :class="result.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'">
-            {{ result.platform === 'bsky' ? 'Bluesky' : result.platform === 'buffer' ? 'X via Buffer' : 'Lens' }}:
+            {{ result.platform === 'bsky' ? 'Bluesky' : result.platform === 'buffer' ? 'X via Buffer' : result.platform === 'threads' ? 'Threads' : result.platform === 'farcaster' ? 'Farcaster' : 'Lens' }}:
             {{ result.ok ? 'Post published.' : result.error }}
+            {{ result.post?.warning }}
           </p>
         </div>
       </section>

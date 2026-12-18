@@ -12,6 +12,7 @@ export interface BufferChannel {
   id: string
   name: string
   displayName?: string | null
+  externalLink?: string | null
   avatar?: string | null
   organizationId: string
 }
@@ -53,7 +54,8 @@ const requestBuffer = async <T>(apiKey: string, query: string, variables?: Recor
   return result.data
 }
 
-const fetchXChannels = async (apiKey: string): Promise<BufferChannel[]> => {
+type BufferTarget = 'buffer' | 'threads'
+const fetchChannels = async (apiKey: string, target: BufferTarget): Promise<BufferChannel[]> => {
   const organizations = await requestBuffer<{
     account?: { organizations?: Array<{ id: string }> }
   }>(apiKey, 'query BufferOrganizations { account { organizations { id } } }')
@@ -67,13 +69,14 @@ const fetchXChannels = async (apiKey: string): Promise<BufferChannel[]> => {
   })
   const query = `query BufferChannels(${aliases.map((name) => `$${name}: OrganizationId!`).join(', ')}) {
     ${aliases.map((name, index) => `${name}: channels(input: { organizationId: $${name} }) {
-      id name displayName avatar service isDisconnected isLocked
+      id name displayName avatar externalLink service isDisconnected isLocked
     }`).join('\n')}
   }`
   const organizationsData = await requestBuffer<Record<string, Array<{
     id: string
     name: string
     displayName?: string | null
+    externalLink?: string | null
     avatar?: string | null
     service: string
     isDisconnected: boolean
@@ -81,25 +84,26 @@ const fetchXChannels = async (apiKey: string): Promise<BufferChannel[]> => {
   }>>>(apiKey, query, variables)
   const channels = ids.flatMap((organizationId, index) =>
     (organizationsData[`organization${index}`] ?? [])
-      .filter((channel) => channel.service === 'twitter' && !channel.isDisconnected && !channel.isLocked)
-      .map(({ id, name, displayName, avatar }) => ({ id, name, displayName, avatar, organizationId }))
+      .filter((channel) => channel.service === (target === 'buffer' ? 'twitter' : 'threads') && !channel.isDisconnected && !channel.isLocked)
+      .map(({ id, name, displayName, avatar, externalLink }) => ({ id, name, displayName, avatar, externalLink, organizationId }))
   ).sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name))
 
   if (!channels.length) {
-    throw createError({ statusCode: 400, statusMessage: 'No active X channels found. Connect an X account in Buffer first.' })
+    throw createError({ statusCode: 400, statusMessage: `No active ${target === 'buffer' ? 'X' : 'Threads'} channels found. Connect the account in Buffer first.` })
   }
   return channels
 }
 
-export const connectBuffer = async (userId: string, apiKey: string) => {
+export const connectBuffer = async (userId: string, apiKey: string, target: BufferTarget = 'buffer') => {
   const token = apiKey.trim()
   if (!token) throw createError({ statusCode: 400, statusMessage: 'Enter a Buffer API key.' })
 
-  const current = await getConnection(userId, 'buffer')
+  const current = await getConnection(userId, target)
+  if (target === 'threads' && current) throw createError({ statusCode: 409, statusMessage: 'Disconnect Threads first.' })
   const previous = current ? openSecret<BufferSecrets>(current.encryptedSecret) : undefined
   const channels = previous?.apiKey === token
     ? previous.channels
-    : await fetchXChannels(token)
+    : await fetchChannels(token, target)
   const selectedChannelId = channels.some(({ id }) => id === previous?.selectedChannelId)
     ? previous!.selectedChannelId
     : channels[0]!.id
@@ -111,16 +115,17 @@ export const connectBuffer = async (userId: string, apiKey: string) => {
   }
   await saveConnection({
     userId,
-    platform: 'buffer',
+    platform: target,
     encryptedSecret: sealSecret(secrets),
-    metadata: { channels, selectedChannelId, channelsCachedAt: secrets.channelsCachedAt }
+    metadata: { channels, selectedChannelId, channelsCachedAt: secrets.channelsCachedAt, ...(target === 'threads' ? { mode: 'buffer' } : {}) }
   })
   return { channels, selectedChannelId, channelsCachedAt: secrets.channelsCachedAt }
 }
 
-export const selectBufferChannel = async (userId: string, channelId: string) => {
-  const connection = await getConnection(userId, 'buffer')
+export const selectBufferChannel = async (userId: string, channelId: string, target: BufferTarget = 'buffer') => {
+  const connection = await getConnection(userId, target)
   if (!connection) throw createError({ statusCode: 404, statusMessage: 'Connect Buffer first.' })
+  if (target === 'threads' && JSON.parse(connection.metadata).mode !== 'buffer') throw createError({ statusCode: 400, statusMessage: 'Threads is not connected through Buffer.' })
   const secrets = openSecret<BufferSecrets>(connection.encryptedSecret)
   if (!secrets.channels.some(({ id }) => id === channelId)) {
     throw createError({ statusCode: 400, statusMessage: 'That X channel is not in the cached channel list.' })
@@ -128,27 +133,28 @@ export const selectBufferChannel = async (userId: string, channelId: string) => 
   secrets.selectedChannelId = channelId
   await saveConnection({
     userId,
-    platform: 'buffer',
+    platform: target,
     encryptedSecret: sealSecret(secrets),
-    metadata: { channels: secrets.channels, selectedChannelId: channelId, channelsCachedAt: secrets.channelsCachedAt }
+    metadata: { channels: secrets.channels, selectedChannelId: channelId, channelsCachedAt: secrets.channelsCachedAt, ...(target === 'threads' ? { mode: 'buffer' } : {}) }
   })
   return { channels: secrets.channels, selectedChannelId: channelId, channelsCachedAt: secrets.channelsCachedAt }
 }
 
-export const refreshBufferChannels = async (userId: string) => {
-  const connection = await getConnection(userId, 'buffer')
+export const refreshBufferChannels = async (userId: string, target: BufferTarget = 'buffer') => {
+  const connection = await getConnection(userId, target)
   if (!connection) throw createError({ statusCode: 404, statusMessage: 'Connect Buffer first.' })
+  if (target === 'threads' && JSON.parse(connection.metadata).mode !== 'buffer') throw createError({ statusCode: 400, statusMessage: 'Threads is not connected through Buffer.' })
   const secrets = openSecret<BufferSecrets>(connection.encryptedSecret)
-  const channels = await fetchXChannels(secrets.apiKey)
+  const channels = await fetchChannels(secrets.apiKey, target)
   const selectedChannelId = channels.some(({ id }) => id === secrets.selectedChannelId)
     ? secrets.selectedChannelId
     : channels[0]!.id
   const next = { ...secrets, channels, selectedChannelId, channelsCachedAt: Date.now() }
   await saveConnection({
     userId,
-    platform: 'buffer',
+    platform: target,
     encryptedSecret: sealSecret(next),
-    metadata: { channels, selectedChannelId, channelsCachedAt: next.channelsCachedAt }
+    metadata: { channels, selectedChannelId, channelsCachedAt: next.channelsCachedAt, ...(target === 'threads' ? { mode: 'buffer' } : {}) }
   })
   return { channels, selectedChannelId, channelsCachedAt: next.channelsCachedAt }
 }
@@ -241,7 +247,7 @@ const createBufferPost = async (secrets: BufferSecrets, content: string, media: 
   })
   const result = data.createPost
   if (result?.__typename !== 'PostActionSuccess' || !result.post?.id) {
-    throw createError({ statusCode: 502, statusMessage: `Buffer: ${result?.message || 'X post was not confirmed.'}` })
+    throw createError({ statusCode: 502, statusMessage: `Buffer: ${result?.message || 'Post was not confirmed.'}` })
   }
   return { id: result.post.id }
 }
@@ -253,7 +259,7 @@ export const postBufferWithMedia = async (
 ) => {
   const secrets = openSecret<BufferSecrets>(connection.encryptedSecret)
   if (!secrets.channels.some(({ id }) => id === secrets.selectedChannelId)) {
-    throw createError({ statusCode: 400, statusMessage: 'No X channel is selected. Refresh Buffer channels.' })
+    throw createError({ statusCode: 400, statusMessage: 'No Buffer channel is selected. Refresh Buffer channels.' })
   }
   return createBufferPost(secrets, content, media)
 }

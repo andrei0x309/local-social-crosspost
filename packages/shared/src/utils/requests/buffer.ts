@@ -2,6 +2,8 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { readSecret, removeSecret, writeSecret } from './secret-storage'
 
 const BUFFER_CONNECTION_KEY = 'localcrosspost.buffer-connection'
+type BufferService = 'twitter' | 'threads'
+const connectionKey = (service: BufferService) => service === 'twitter' ? BUFFER_CONNECTION_KEY : 'localcrosspost.buffer-threads'
 const BUFFER_DIRECT_API_URL = 'https://api.buffer.com'
 const BUFFER_API_URL = import.meta.env.VITE_BUFFER_API_PROXY_URL || (
     import.meta.env.DEV ? '/api/buffer' : 'https://crosspost.pages.dev/api/buffer'
@@ -11,6 +13,7 @@ export interface BufferChannel {
     id: string
     name: string
     displayName?: string | null
+    externalLink?: string | null
     avatar?: string | null
     organizationId: string
 }
@@ -27,8 +30,8 @@ interface BufferApiResponse<T> {
     errors?: Array<{ message?: string }>
 }
 
-const readBufferConnection = async (): Promise<BufferConnection | undefined> => {
-    const stored = await readSecret(BUFFER_CONNECTION_KEY)
+const readBufferConnection = async (service: BufferService = 'twitter'): Promise<BufferConnection | undefined> => {
+    const stored = await readSecret(connectionKey(service))
     if (!stored) return undefined
 
     try {
@@ -47,8 +50,8 @@ const readBufferConnection = async (): Promise<BufferConnection | undefined> => 
     }
 }
 
-const saveBufferConnection = (connection: BufferConnection) => {
-    return writeSecret(BUFFER_CONNECTION_KEY, JSON.stringify(connection))
+const saveBufferConnection = (connection: BufferConnection, service: BufferService = 'twitter') => {
+    return writeSecret(connectionKey(service), JSON.stringify(connection))
 }
 
 const requestBuffer = async <T>(
@@ -107,7 +110,7 @@ const requestBuffer = async <T>(
     return result.data
 }
 
-const fetchTwitterChannels = async (apiKey: string): Promise<BufferChannel[]> => {
+const fetchChannels = async (apiKey: string, service: BufferService): Promise<BufferChannel[]> => {
     const organizations = await requestBuffer<{
         account?: { organizations?: Array<{ id: string }> }
     }>(apiKey, `query BufferOrganizations {
@@ -128,7 +131,7 @@ const fetchTwitterChannels = async (apiKey: string): Promise<BufferChannel[]> =>
       ${organizationVariables.map((variable, index) => `organization${index}: channels(
         input: { organizationId: $${variable} }
       ) {
-        id name displayName avatar service isDisconnected isLocked
+        id name displayName avatar externalLink service isDisconnected isLocked
       }`).join('\n')}
     }`
     const channelsByOrganization = await requestBuffer<Record<string, Array<Omit<BufferChannel, 'organizationId'> & {
@@ -139,38 +142,39 @@ const fetchTwitterChannels = async (apiKey: string): Promise<BufferChannel[]> =>
     const channels = organizationIds.flatMap((organizationId, index) =>
         (channelsByOrganization[`organization${index}`] ?? [])
             .filter((channel) =>
-                channel.service === 'twitter'
+                channel.service === service
                 && !channel.isDisconnected
                 && !channel.isLocked
             )
-            .map(({ id, name, displayName, avatar }) => ({
+            .map(({ id, name, displayName, avatar, externalLink }) => ({
                 id,
                 name,
                 displayName,
                 avatar,
+                externalLink,
                 organizationId
             }))
     )
         .sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name))
 
     if (!channels.length) {
-        throw new Error('No active X/Twitter channels were found. Connect an X account in Buffer and try again.')
+        throw new Error(`No active ${service === 'twitter' ? 'X/Twitter' : 'Threads'} channels were found. Connect the account in Buffer and try again.`)
     }
     return channels
 }
 
-export const getStoredBufferConnection = () => readBufferConnection()
+export const getStoredBufferConnection = (service: BufferService = 'twitter') => readBufferConnection(service)
 
-export const isBufferConnected = async () => {
-    const connection = await readBufferConnection()
+export const isBufferConnected = async (service: BufferService = 'twitter') => {
+    const connection = await readBufferConnection(service)
     return !!connection?.channels.some((channel) => channel.id === connection.selectedChannelId)
 }
 
-export const connectBuffer = async (apiKey: string): Promise<BufferConnection> => {
+export const connectBuffer = async (apiKey: string, service: BufferService = 'twitter'): Promise<BufferConnection> => {
     const token = apiKey.trim()
     if (!token) throw new Error('Enter a Buffer API key.')
 
-    const current = await readBufferConnection()
+    const current = await readBufferConnection(service)
     if (
         current?.apiKey === token
         && current.channels.some((channel) => channel.id === current.selectedChannelId)
@@ -178,7 +182,7 @@ export const connectBuffer = async (apiKey: string): Promise<BufferConnection> =
         return current
     }
 
-    const channels = await fetchTwitterChannels(token)
+    const channels = await fetchChannels(token, service)
     const selectedChannelId = channels.some((channel) => channel.id === current?.selectedChannelId)
         ? current!.selectedChannelId
         : channels[0]!.id
@@ -188,15 +192,15 @@ export const connectBuffer = async (apiKey: string): Promise<BufferConnection> =
         selectedChannelId,
         channelsCachedAt: Date.now()
     }
-    await saveBufferConnection(connection)
+    await saveBufferConnection(connection, service)
     return connection
 }
 
-export const refreshBufferChannels = async (): Promise<BufferConnection> => {
-    const current = await readBufferConnection()
+export const refreshBufferChannels = async (service: BufferService = 'twitter'): Promise<BufferConnection> => {
+    const current = await readBufferConnection(service)
     if (!current) throw new Error('Connect a Buffer API key before refreshing X channels.')
 
-    const channels = await fetchTwitterChannels(current.apiKey)
+    const channels = await fetchChannels(current.apiKey, service)
     const connection = {
         ...current,
         channels,
@@ -205,24 +209,24 @@ export const refreshBufferChannels = async (): Promise<BufferConnection> => {
             : channels[0]!.id,
         channelsCachedAt: Date.now()
     }
-    await saveBufferConnection(connection)
+    await saveBufferConnection(connection, service)
     return connection
 }
 
-export const selectBufferChannel = async (channelId: string): Promise<BufferConnection> => {
-    const current = await readBufferConnection()
+export const selectBufferChannel = async (channelId: string, service: BufferService = 'twitter'): Promise<BufferConnection> => {
+    const current = await readBufferConnection(service)
     if (!current) throw new Error('Connect Buffer before selecting an X channel.')
     if (!current.channels.some((channel) => channel.id === channelId)) {
         throw new Error('The selected X channel is no longer available. Refresh the channel list.')
     }
 
     const connection = { ...current, selectedChannelId: channelId }
-    await saveBufferConnection(connection)
+    await saveBufferConnection(connection, service)
     return connection
 }
 
-export const disconnectBuffer = () => {
-    return removeSecret(BUFFER_CONNECTION_KEY)
+export const disconnectBuffer = (service: BufferService = 'twitter') => {
+    return removeSecret(connectionKey(service))
 }
 
 type BufferAsset = { image?: { id: string }; video?: { id: string }; document?: { id: string; title: string } }
@@ -280,11 +284,11 @@ const uploadBufferMedia = async (connection: BufferConnection, file: Blob): Prom
     throw new Error('Buffer returned an unsupported media type.')
 }
 
-const createBufferPost = async (posts: Array<{ content: string; media?: Array<{ x?: unknown }> }>) => {
-    const connection = await readBufferConnection()
-    if (!connection) throw new Error('Connect Buffer before posting to X.')
+const createBufferPost = async (posts: Array<{ content: string; media?: Array<{ x?: unknown }> }>, service: BufferService = 'twitter') => {
+    const connection = await readBufferConnection(service)
+    if (!connection) throw new Error('Connect Buffer before posting.')
     if (!connection.channels.some((channel) => channel.id === connection.selectedChannelId)) {
-        throw new Error('No X channel is selected. Reconnect Buffer or refresh its channels.')
+        throw new Error('No Buffer channel is selected. Reconnect Buffer or refresh its channels.')
     }
 
     const uploaded = []
@@ -329,19 +333,21 @@ const createBufferPost = async (posts: Array<{ content: string; media?: Array<{ 
     }>(connection.apiKey, query, { input })
     const result = data.createPost
     if (result?.__typename !== 'PostActionSuccess' || !result.post?.id) {
-        throw new Error(result?.message || 'Buffer did not confirm the X post.')
+        throw new Error(result?.message || 'Buffer did not confirm the post.')
     }
     return result.post.id
 }
 
 export const submitBufferPost = async ({
     content,
-    media = []
+    media = [],
+    service = 'twitter'
 }: {
     content: string
     media?: Array<{ x?: unknown }>
+    service?: BufferService
 }) => {
-    return { id: await createBufferPost([{ content, media }]) }
+    return { id: await createBufferPost([{ content, media }], service) }
 }
 
 export const submitBufferThread = async ({

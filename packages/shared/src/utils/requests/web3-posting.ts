@@ -4,10 +4,12 @@ import type { IMainStore } from '../../types/store';
 import type { Ref } from 'vue';
 import { LOCAL_POSTING_PLATFORMS, restoreLocalPostingConnections, submitBlueskyPost } from './bsky';
 import { submitBufferPost, submitBufferThread } from './buffer';
+import { postLocalThreads } from './local-threads';
+import { postLocalFarcaster } from './local-farcaster';
 
 export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
-export const PLATFORMS: TPlatform[] = ["bsky", "lens", "x"];
+export const PLATFORMS: TPlatform[] = ["bsky", "lens", "x", "threads", "farcaster"];
 
 export const mediaUpload = async (
     _store: IMainStore,
@@ -68,6 +70,12 @@ export const submitPost = async ({
                         }))
                     })
                     status[platform] = { ok: true, id: post.id }
+                } else if (platform === 'threads') {
+                    const post = await postLocalThreads(sendData.content, sendData.media)
+                    status[platform] = { ok: true, id: post.id, ...('warning' in post && typeof post.warning === 'string' ? { message: post.warning } : {}) }
+                } else if (platform === 'farcaster') {
+                    const post = await postLocalFarcaster(sendData.content, sendData.media)
+                    status[platform] = { ok: true, id: post.hash }
                 }
                 return { platform, ok: true }
             } catch (error) {
@@ -111,6 +119,9 @@ export const submitThread = async ({
     if (!sendData.platforms.length) return { error: true, message: 'Select at least one platform to post.' }
     if (!sendData.platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
         return { error: true, message: 'One or more selected platforms are not supported for local posting.' }
+    }
+    if (sendData.platforms.includes('threads') || sendData.platforms.includes('farcaster')) {
+        return { error: true, message: 'Multi-post threads are not supported for Threads or Farcaster yet. Publish individual posts instead.' }
     }
 
     const status: Record<string, { ok: boolean; postedCount?: number; message?: string }> = {}
@@ -248,6 +259,8 @@ export const makeSendData = (
             if (media.lens) ret['lens'] = media.lens
             if (media.bsky) ret['bsky'] = media.bsky
             if (media.x) ret['x'] = media.x
+            if (media.threads) ret['threads'] = media.threads
+            if (media.farcaster) ret['farcaster'] = media.farcaster
             return ret
         }),
     } as ISendPostData;
@@ -311,13 +324,16 @@ export const sendPost = async ({
 
     if (result && !result.error) {
         stackAlertSuccess && stackAlertSuccess("Post sent!");
+        const warnings = Object.values(result.status ?? {}).map((entry) => entry.message).filter(Boolean)
+        if (warnings.length) stackAlertWarning && stackAlertWarning(warnings.join('; '))
     }
     else if (result && result.partial) {
         const failed = result.platforms.join(", ");
         const message = result.local
             ? `Post sent locally except ${failed}: ${result.message}`
             : "Post sent to all platforms except " + failed + "One retry will be attempted automatically.";
-        stackAlertWarning && stackAlertWarning(message);
+        const warnings = Object.values(result.status ?? {}).filter((entry) => entry.ok && entry.message).map((entry) => entry.message)
+        stackAlertWarning && stackAlertWarning([message, ...warnings].join('; '));
     } else {
         showError && showError(result?.message ?? "Post failed to send to all platforms");
         return false;
