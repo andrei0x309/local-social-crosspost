@@ -28,7 +28,8 @@ public class FarcasterUploadPlugin extends Plugin {
         }
         try {
             URI uri = new URI(url);
-            if (!"https".equals(uri.getScheme()) || !"upload.videodelivery.net".equals(uri.getHost())
+            if (!"https".equals(uri.getScheme())
+                    || !("stream.farcaster.xyz".equals(uri.getHost()) || "upload.videodelivery.net".equals(uri.getHost()))
                     || uri.getPort() != -1 || uri.getUserInfo() != null) {
                 call.reject("Invalid Farcaster video upload host.");
                 return;

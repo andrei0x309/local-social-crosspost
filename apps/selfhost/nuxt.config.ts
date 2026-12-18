@@ -26,6 +26,9 @@ export default defineNuxtConfig({
     }
   },
   modules: ['@nuxt/ui'],
+  features: {
+    inlineStyles: true
+  },
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
     public: {

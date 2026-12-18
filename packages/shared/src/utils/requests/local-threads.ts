@@ -3,14 +3,14 @@ import { getStoredStorageConnection } from './object-storage'
 import { readSecret, removeSecret, writeSecret } from './secret-storage'
 import { connectThreadsToken, publishThreads, refreshThreadsToken, type ThreadsSession } from './threads-api'
 
-const KEY = 'localcrosspost.threads-session'
+export const THREADS_SESSION_KEY = 'localcrosspost.threads-session'
 
 export type LocalThreadsConnection =
     | { mode: 'direct'; session: ThreadsSession }
     | { mode: 'buffer'; buffer: BufferConnection }
 
 export const getLocalThreadsConnection = async (): Promise<LocalThreadsConnection | undefined> => {
-    const stored = await readSecret(KEY)
+    const stored = await readSecret(THREADS_SESSION_KEY)
     const buffer = await getStoredBufferConnection('threads')
     if (stored && buffer) throw new Error('Multiple Threads connections exist. Disconnect one before continuing.')
     if (buffer) return { mode: 'buffer', buffer }
@@ -30,14 +30,14 @@ export const connectLocalThreads = async (mode: 'direct' | 'buffer', credential:
         return { mode, buffer } as const
     }
     const session = await connectThreadsToken(credential)
-    await writeSecret(KEY, JSON.stringify(session))
+    await writeSecret(THREADS_SESSION_KEY, JSON.stringify(session))
     return { mode, session } as const
 }
 
 export const disconnectLocalThreads = async () => {
     const connection = await getLocalThreadsConnection()
     if (connection?.mode === 'buffer') await disconnectBuffer('threads')
-    else await removeSecret(KEY)
+    else await removeSecret(THREADS_SESSION_KEY)
 }
 
 export const postLocalThreads = async (content: string, media: Array<{ threads?: unknown }>) => {
@@ -47,7 +47,7 @@ export const postLocalThreads = async (content: string, media: Array<{ threads?:
         return submitBufferPost({ content, service: 'threads', media: media.map((item) => ({ x: item.threads })) })
     }
     const session = await refreshThreadsToken(connection.session)
-    if (session !== connection.session) await writeSecret(KEY, JSON.stringify(session))
+    if (session !== connection.session) await writeSecret(THREADS_SESSION_KEY, JSON.stringify(session))
     const files = await Promise.all(media.map(async (item) => {
         if (!(item.threads instanceof File)) throw new Error('Threads requires local media files.')
         return { filename: item.threads.name, mimeType: item.threads.type, bytes: new Uint8Array(await item.threads.arrayBuffer()) }

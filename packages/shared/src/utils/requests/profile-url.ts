@@ -7,7 +7,7 @@ export const profileUrl = (platform: ProfilePlatform, identity?: string): string
         case 'bsky':
             return /^[a-z0-9.:-]+$/i.test(name) ? `https://bsky.app/profile/${encodeURIComponent(name)}` : undefined
         case 'lens': {
-            const handle = name.replace(/\.lens$/i, '')
+            const handle = name.replace(/^lens\//i, '').replace(/\.lens$/i, '')
             return /^[a-z0-9_.-]+$/i.test(handle) ? `https://palus.app/u/${encodeURIComponent(handle)}` : undefined
         }
 

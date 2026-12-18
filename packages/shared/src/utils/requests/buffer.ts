@@ -1,9 +1,10 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { readSecret, removeSecret, writeSecret } from './secret-storage'
 
-const BUFFER_CONNECTION_KEY = 'localcrosspost.buffer-connection'
+export const BUFFER_CONNECTION_KEY = 'localcrosspost.buffer-connection'
+export const BUFFER_THREADS_CONNECTION_KEY = 'localcrosspost.buffer-threads'
 type BufferService = 'twitter' | 'threads'
-const connectionKey = (service: BufferService) => service === 'twitter' ? BUFFER_CONNECTION_KEY : 'localcrosspost.buffer-threads'
+const connectionKey = (service: BufferService) => service === 'twitter' ? BUFFER_CONNECTION_KEY : BUFFER_THREADS_CONNECTION_KEY
 const BUFFER_DIRECT_API_URL = 'https://api.buffer.com'
 const BUFFER_API_URL = import.meta.env.VITE_BUFFER_API_PROXY_URL || (
     import.meta.env.DEV ? '/api/buffer' : 'https://crosspost.pages.dev/api/buffer'

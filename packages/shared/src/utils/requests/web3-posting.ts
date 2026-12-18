@@ -6,10 +6,11 @@ import { LOCAL_POSTING_PLATFORMS, restoreLocalPostingConnections, submitBlueskyP
 import { submitBufferPost, submitBufferThread } from './buffer';
 import { postLocalThreads } from './local-threads';
 import { postLocalFarcaster } from './local-farcaster';
+import { postLocalMastodon } from './local-mastodon';
 
 export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
 
-export const PLATFORMS: TPlatform[] = ["bsky", "lens", "x", "threads", "farcaster"];
+export const PLATFORMS: TPlatform[] = ["x", "threads", "bsky", "mastodon", "farcaster", "lens"];
 
 export const mediaUpload = async (
     _store: IMainStore,
@@ -76,6 +77,9 @@ export const submitPost = async ({
                 } else if (platform === 'farcaster') {
                     const post = await postLocalFarcaster(sendData.content, sendData.media)
                     status[platform] = { ok: true, id: post.hash }
+                } else if (platform === 'mastodon') {
+                    const post = await postLocalMastodon(sendData.content, sendData.media)
+                    status[platform] = { ok: true, id: post.id }
                 }
                 return { platform, ok: true }
             } catch (error) {
@@ -120,8 +124,8 @@ export const submitThread = async ({
     if (!sendData.platforms.every((platform) => LOCAL_POSTING_PLATFORMS.includes(platform))) {
         return { error: true, message: 'One or more selected platforms are not supported for local posting.' }
     }
-    if (sendData.platforms.includes('threads') || sendData.platforms.includes('farcaster')) {
-        return { error: true, message: 'Multi-post threads are not supported for Threads or Farcaster yet. Publish individual posts instead.' }
+    if (sendData.platforms.includes('threads') || sendData.platforms.includes('farcaster') || sendData.platforms.includes('mastodon')) {
+        return { error: true, message: 'Multi-post threads are not supported for Threads, Farcaster, or Mastodon yet. Publish individual posts instead.' }
     }
 
     const status: Record<string, { ok: boolean; postedCount?: number; message?: string }> = {}

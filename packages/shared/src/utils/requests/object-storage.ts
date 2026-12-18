@@ -14,7 +14,7 @@ export interface StorageConnection {
 }
 
 export const STORAGE_PREFIX = 'localcrosspost/'
-const STORAGE_KEY = 'localcrosspost.object-storage'
+export const STORAGE_KEY = 'localcrosspost.object-storage'
 
 export const validateStorageConnection = (connection: StorageConnection) => {
     if (!connection || !['s3', 'r2', 'tigris', 'oci'].includes(connection.provider)

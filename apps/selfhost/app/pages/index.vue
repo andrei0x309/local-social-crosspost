@@ -3,6 +3,8 @@ import type { LensAccountChoices, LensAvailableAccount } from '../../../../packa
 import type { StorageProvider } from '../../../../packages/shared/src/utils/requests/object-storage'
 import { bufferProfileUrl, profileUrl } from '../../../../packages/shared/src/utils/requests/profile-url'
 import { createFarcasterAuthRequest, farcasterAuthMessage } from '../../../../packages/shared/src/utils/requests/farcaster-api'
+import ConnectionOrderHandle from '../../../../packages/shared/src/components/ConnectionOrderHandle.vue'
+import { CONNECTION_LABELS, useConnectionOrder } from '../../../../packages/shared/src/utils/connection-order'
 
 type AuthUser = {
   id: string
@@ -37,6 +39,8 @@ type ConnectionSummary = {
     channelsCachedAt?: number
     mode?: 'direct' | 'buffer'
     username?: string
+    instance?: string
+    profileUrl?: string
     fid?: number
     provider?: StorageProvider
     bucket?: string
@@ -47,12 +51,14 @@ const { data: authState, refresh: refreshAuth } = await useFetch<{
   registrationOpen: boolean
   user: AuthUser | null
 }>('/api/auth/state')
-const { data: connections, refresh: refreshConnections } = await useFetch<ConnectionSummary[]>('/api/connections', {
+const { data: connections, status: connectionsStatus, refresh: refreshConnections } = await useFetch<ConnectionSummary[]>('/api/connections', {
   immediate: false,
   watch: false
 })
 
 const authMode = ref<'login' | 'register'>('login')
+const connectionList = ref<HTMLElement | null>(null)
+const { order: connectionOrder, orderError, keyboardMove } = useConnectionOrder(connectionList)
 const authForm = reactive({ username: '', password: '' })
 const authError = ref('')
 const authBusy = ref(false)
@@ -65,6 +71,8 @@ const bufferApiKey = ref('')
 const threadsMode = ref<'direct' | 'buffer'>('direct')
 const threadsCredential = ref('')
 const farcasterToken = ref('')
+const mastodonForm = reactive({ instance: '', token: '', code: '' })
+const mastodonPending = ref<{ authorizationUrl: string; state: string }>()
 const storageForm = reactive({ provider: 'r2' as StorageProvider, endpoint: '', region: 'auto', bucket: '', accessKeyId: '', secretAccessKey: '' })
 const lensChoices = ref<LensAccountChoices>()
 const lensError = ref('')
@@ -91,11 +99,19 @@ const isConnected = (platform: string) =>
 const connectionFor = (platform: string) =>
   connections.value?.find((connection) => connection.platform === platform)
 
-const connectedProfileUrl = (platform: 'bsky' | 'lens' | 'buffer' | 'threads' | 'farcaster') => {
+const connectedProfileUrl = (platform: 'bsky' | 'lens' | 'buffer' | 'threads' | 'farcaster' | 'mastodon') => {
   const metadata = connectionFor(platform)?.metadata
   if (!metadata) return undefined
   if (platform === 'bsky') return profileUrl('bsky', metadata.did || metadata.handle)
   if (platform === 'lens') return profileUrl('lens', metadata.accountHandle)
+  if (platform === 'mastodon' && metadata.instance && metadata.username && /^[a-z0-9_]+$/i.test(metadata.username)) {
+    try {
+      const url = new URL(metadata.instance)
+      if (url.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) {
+        return `${url.origin}/@${metadata.username}`
+      }
+    } catch { return undefined }
+  }
   if (platform === 'farcaster') return profileUrl('farcaster', metadata.username)
   if (platform === 'threads' && metadata.mode === 'direct') return profileUrl('threads', metadata.username)
   const channel = metadata.channels?.find(({ id }) => id === metadata.selectedChannelId)
@@ -103,9 +119,12 @@ const connectedProfileUrl = (platform: 'bsky' | 'lens' | 'buffer' | 'threads' | 
 }
 
 watch(() => authState.value?.user?.id, (userId) => {
-  if (userId) refreshConnections()
+  if (userId) void refreshConnections()
   else connections.value = undefined
-}, { immediate: true })
+})
+onMounted(() => {
+  if (authState.value?.user) void refreshConnections()
+})
 
 const submitAuth = async () => {
   authBusy.value = true
@@ -187,6 +206,42 @@ const connectFarcaster = async (wallet: boolean) => {
   } finally {
     connectionBusy.value = ''
   }
+}
+
+const connectMastodon = async () => {
+  connectionBusy.value = 'mastodon'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/mastodon', { method: 'POST', body: { instance: mastodonForm.instance, token: mastodonForm.token } })
+    mastodonForm.token = ''
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to connect Mastodon.'
+  } finally { connectionBusy.value = '' }
+}
+
+const beginMastodon = async () => {
+  connectionBusy.value = 'mastodon'
+  connectionError.value = ''
+  try {
+    mastodonPending.value = await $fetch('/api/connections/mastodon/begin', { method: 'POST', body: { instance: mastodonForm.instance } })
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to start Mastodon authorization.'
+  } finally { connectionBusy.value = '' }
+}
+
+const finishMastodon = async () => {
+  if (!mastodonPending.value) return
+  connectionBusy.value = 'mastodon'
+  connectionError.value = ''
+  try {
+    await $fetch('/api/connections/mastodon/finish', { method: 'POST', body: { state: mastodonPending.value.state, code: mastodonForm.code } })
+    mastodonForm.code = ''
+    mastodonPending.value = undefined
+    await refreshConnections()
+  } catch (error) {
+    connectionError.value = error instanceof Error ? error.message : 'Unable to finish Mastodon authorization.'
+  } finally { connectionBusy.value = '' }
 }
 
 const changeThreadsChannel = async (event: Event) => {
@@ -301,10 +356,10 @@ const connectLensAccount = async (account: LensAvailableAccount) => {
       $subscribe: () => () => undefined
     }
     await lens.connectLens(store, lensChoices.value.walletAddress, account)
-    const session = storage.getStoredLensAuthSession()
+    const session = await storage.getStoredLensAuthSession()
     if (!session) throw new Error('Lens did not create an authentication session.')
     await $fetch('/api/connections/lens', { method: 'POST', body: session })
-    storage.clearLensAuthSession()
+    await storage.clearLensAuthSession()
     lensChoices.value = undefined
     await refreshConnections()
   } catch (error) {
@@ -379,6 +434,9 @@ const removeMediaFile = (index: number) => {
 
 const signOut = async () => {
   await $fetch('/api/auth/logout', { method: 'POST' })
+  mastodonPending.value = undefined
+  mastodonForm.token = ''
+  mastodonForm.code = ''
   await refreshAuth()
   activeTab.value = 'connections'
 }
@@ -421,7 +479,7 @@ watch(() => authState.value?.user?.role, (role) => {
           color="neutral"
           variant="outline"
           icon="i-lucide-log-out"
-          class="whitespace-nowrap"
+          class="cursor-pointer whitespace-nowrap"
           @click="signOut"
         >
           Sign out
@@ -475,7 +533,7 @@ watch(() => authState.value?.user?.role, (role) => {
         </div>
         <div class="workspace-tabs flex rounded-xl bg-slate-200/70 p-1" role="tablist" aria-label="Workspace sections">
           <button
-            class="rounded-lg px-4 py-2 text-sm font-semibold transition"
+            class="cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition hover:brightness-90 dark:hover:brightness-125"
             :class="activeTab === 'connections' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600'"
             role="tab"
             :aria-selected="activeTab === 'connections'"
@@ -484,7 +542,7 @@ watch(() => authState.value?.user?.role, (role) => {
             Connections
           </button>
           <button
-            class="rounded-lg px-4 py-2 text-sm font-semibold transition"
+            class="cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition hover:brightness-90 dark:hover:brightness-125"
             :class="activeTab === 'compose' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600'"
             role="tab"
             :aria-selected="activeTab === 'compose'"
@@ -495,12 +553,53 @@ watch(() => authState.value?.user?.role, (role) => {
         </div>
       </section>
 
-      <section v-if="activeTab === 'connections'" class="space-y-6">
+      <section v-if="!connections && connectionsStatus !== 'error'" class="surface p-6" role="status" aria-live="polite">
+        Loading your connections…
+      </section>
+      <section v-else-if="!connections" class="surface p-6" role="alert">
+        <p>Could not load your connections. Please try again.</p>
+        <UButton class="mt-4 cursor-pointer" color="neutral" variant="outline" @click="refreshConnections()">Retry</UButton>
+      </section>
+      <section v-else-if="activeTab === 'connections'" class="space-y-6">
         <p v-if="connectionError" role="alert" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {{ connectionError }}
         </p>
-        <div class="grid gap-4 md:grid-cols-3">
-          <article class="surface flex flex-col p-5">
+        <p v-if="orderError" role="alert" class="text-sm text-red-600">{{ orderError }}</p>
+        <div ref="connectionList" class="grid gap-4 md:grid-cols-3">
+          <div v-for="platform in connectionOrder" :key="platform" class="relative">
+          <ConnectionOrderHandle :label="CONNECTION_LABELS[platform]" @keydown="keyboardMove(platform, $event)" />
+          <article v-if="platform === 'mastodon'" class="surface flex h-full flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+                <UIcon name="simple-icons:mastodon" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Mastodon</h2>
+            </div>
+            <template v-if="isConnected('mastodon')">
+              <p class="muted mt-4 text-sm">Connected as @{{ connectionFor('mastodon')?.metadata.username }}</p>
+              <a v-if="connectedProfileUrl('mastodon')" :href="connectedProfileUrl('mastodon')" target="_blank" rel="noopener noreferrer" class="mt-2 text-sm text-indigo-600 underline">Open Mastodon profile</a>
+              <UButton class="mt-4" color="neutral" variant="outline" :loading="connectionBusy === 'mastodon'" @click="disconnect('mastodon')">Disconnect</UButton>
+            </template>
+            <template v-else>
+              <p class="muted mt-4 text-sm">Enter your instance and connect with an access token or authorize this app.</p>
+              <UInput v-model="mastodonForm.instance" class="mt-4 w-full" type="url" placeholder="https://mastodon.social" aria-label="Mastodon instance URL" :disabled="!!mastodonPending" />
+              <template v-if="!mastodonPending">
+                <form class="mt-3 space-y-3" @submit.prevent="connectMastodon">
+                  <UInput v-model="mastodonForm.token" class="w-full" type="password" placeholder="Access token" autocomplete="new-password" required />
+                  <UButton type="submit" block :loading="connectionBusy === 'mastodon'">Connect token</UButton>
+                </form>
+                <UButton class="mt-3" block color="neutral" variant="outline" :loading="connectionBusy === 'mastodon'" @click="beginMastodon">Authorize with Mastodon</UButton>
+              </template>
+              <form v-else class="mt-3 space-y-3" @submit.prevent="finishMastodon">
+                <a :href="mastodonPending.authorizationUrl" target="_blank" rel="noopener noreferrer" class="text-sm text-indigo-600 underline">Open Mastodon authorization</a>
+                <p class="muted text-xs">Authorize the app, then paste the displayed code below.</p>
+                <UInput v-model="mastodonForm.code" class="w-full" placeholder="Authorization code" autocomplete="off" required />
+                <UButton type="submit" block :loading="connectionBusy === 'mastodon'">Finish connection</UButton>
+                <UButton block color="neutral" variant="outline" @click="mastodonPending = undefined">Cancel</UButton>
+              </form>
+            </template>
+          </article>
+          <article v-if="platform === 'farcaster'" class="surface flex h-full flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
                 <UIcon name="simple-icons:farcaster" class="size-5" />
@@ -521,7 +620,7 @@ watch(() => authState.value?.user?.role, (role) => {
               <UButton class="mt-3" block color="neutral" variant="outline" :loading="connectionBusy === 'farcaster'" @click="connectFarcaster(true)">Connect wallet</UButton>
             </template>
           </article>
-          <article class="surface flex flex-col p-5">
+          <article v-if="platform === 'bsky'" class="surface flex h-full flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
                 <UIcon name="simple-icons:bluesky" class="size-5" />
@@ -541,7 +640,7 @@ watch(() => authState.value?.user?.role, (role) => {
               Disconnect
             </UButton>
           </article>
-          <article class="surface flex flex-col p-5">
+          <article v-if="platform === 'x'" class="surface flex h-full flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
                 <UIcon name="simple-icons:x" class="size-5" />
@@ -579,7 +678,7 @@ watch(() => authState.value?.user?.role, (role) => {
               </div>
             </div>
           </article>
-          <article class="surface flex flex-col p-5">
+          <article v-if="platform === 'lens'" class="surface flex h-full flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
                 <span class="lens-icon"><img :src="'/lens.svg'" alt=""></span>
@@ -628,7 +727,7 @@ watch(() => authState.value?.user?.role, (role) => {
             </UButton>
             <p v-if="lensError" role="alert" class="mt-3 text-sm text-red-600">{{ lensError }}</p>
           </article>
-          <article class="surface flex flex-col p-5">
+          <article v-if="platform === 'threads'" class="surface flex h-full flex-col p-5">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
                 <UIcon name="simple-icons:threads" class="size-5" />
@@ -663,6 +762,7 @@ watch(() => authState.value?.user?.role, (role) => {
               </div>
             </template>
           </article>
+          </div>
         </div>
 
         <section class="surface p-6">
@@ -717,6 +817,7 @@ watch(() => authState.value?.user?.role, (role) => {
         <div class="mt-5 flex flex-wrap gap-4">
           <label v-for="platform in [
             { id: 'bsky', name: 'Bluesky' },
+            { id: 'mastodon', name: 'Mastodon' },
             { id: 'buffer', name: 'X via Buffer' },
             { id: 'lens', name: 'Lens' },
             { id: 'threads', name: 'Threads' },
@@ -747,7 +848,7 @@ watch(() => authState.value?.user?.role, (role) => {
         <div v-if="postResults.length" class="mt-5 space-y-2" aria-live="polite">
           <p v-for="result in postResults" :key="result.platform" class="rounded-lg p-3 text-sm"
              :class="result.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'">
-            {{ result.platform === 'bsky' ? 'Bluesky' : result.platform === 'buffer' ? 'X via Buffer' : result.platform === 'threads' ? 'Threads' : result.platform === 'farcaster' ? 'Farcaster' : 'Lens' }}:
+            {{ result.platform === 'bsky' ? 'Bluesky' : result.platform === 'buffer' ? 'X via Buffer' : result.platform === 'threads' ? 'Threads' : result.platform === 'farcaster' ? 'Farcaster' : result.platform === 'mastodon' ? 'Mastodon' : 'Lens' }}:
             {{ result.ok ? 'Post published.' : result.error }}
             {{ result.post?.warning }}
           </p>

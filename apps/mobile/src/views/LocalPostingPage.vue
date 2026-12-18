@@ -47,7 +47,7 @@
         >
           <h1 class="mb-2 text-2xl font-semibold">Connections</h1>
           <p class="mb-6 text-sm text-stone-400">
-            Connect Bluesky, Lens, X, Threads, or Farcaster. Provider credentials stay on this
+            Connect X, Threads, Bluesky, Mastodon, Farcaster, or Lens. Provider credentials stay on this
             device.
           </p>
           <div v-if="!connectionsReady">
@@ -59,7 +59,43 @@
             >
           </div>
           <template v-else>
-            <ion-card>
+            <p v-if="orderError" role="alert" class="text-sm text-red-400">{{ orderError }}</p>
+            <div ref="connectionList">
+            <div v-for="platform in connectionOrder" :key="platform" class="relative">
+            <ConnectionOrderHandle :label="CONNECTION_LABELS[platform]" @keydown="keyboardMove(platform, $event)" />
+            <ion-card v-if="platform === 'mastodon'">
+              <ion-card-header>
+                <ion-card-title class="flex items-center gap-2"><MastodonIcon class="h-6 w-6" />Mastodon</ion-card-title>
+                <ion-card-subtitle>{{ mastodonConnection ? "Connected on this device" : "Connect an instance and account" }}</ion-card-subtitle>
+              </ion-card-header>
+              <ion-card-content>
+                <template v-if="mastodonConnection">
+                  <p class="mb-3">Connected as @{{ mastodonConnection.username }}</p>
+                  <p class="mb-3"><a :href="mastodonConnection.profileUrl" @click.prevent="openProfile(mastodonConnection.profileUrl)">Open Mastodon profile</a></p>
+                  <ion-button expand="block" fill="outline" :disabled="mastodonBusy" @click="disconnectMastodon">Disconnect</ion-button>
+                </template>
+                <template v-else>
+                  <ion-item>
+                    <ion-input v-model="mastodonInstanceUrl" label="Instance URL" label-placement="stacked" type="url" placeholder="https://mastodon.social" :disabled="!!mastodonPending" />
+                  </ion-item>
+                  <template v-if="!mastodonPending">
+                    <form @submit.prevent="connectMastodonToken">
+                      <ion-item class="mb-4"><ion-input v-model="mastodonToken" label="Access token" label-placement="stacked" type="password" autocomplete="off" required /></ion-item>
+                      <ion-button expand="block" type="submit" :disabled="mastodonBusy">Connect token</ion-button>
+                    </form>
+                    <ion-button expand="block" fill="outline" :disabled="mastodonBusy" @click="beginMastodon">Authorize with Mastodon</ion-button>
+                  </template>
+                  <form v-else @submit.prevent="finishMastodon">
+                    <p class="mt-4 text-sm">Authorize the app in your browser and paste the displayed code.</p>
+                    <ion-button fill="clear" @click="openProfile(mastodonPending.authorizationUrl)">Open authorization page</ion-button>
+                    <ion-item class="mb-4"><ion-input v-model="mastodonCode" label="Authorization code" label-placement="stacked" autocomplete="off" required /></ion-item>
+                    <ion-button expand="block" type="submit" :disabled="mastodonBusy">Finish connection</ion-button>
+                    <ion-button expand="block" fill="outline" @click="mastodonPending = null">Cancel</ion-button>
+                  </form>
+                </template>
+              </ion-card-content>
+            </ion-card>
+            <ion-card v-if="platform === 'farcaster'">
               <ion-card-header>
                 <ion-card-title class="flex items-center gap-2"><FarcasterIcon class="h-6 w-6" />Farcaster</ion-card-title>
                 <ion-card-subtitle>{{ farcasterConnection ? "Connected on this device" : "Connect with a token or your FID wallet" }}</ion-card-subtitle>
@@ -84,7 +120,7 @@
                 </template>
               </ion-card-content>
             </ion-card>
-            <ion-card>
+            <ion-card v-if="platform === 'bsky'">
               <ion-card-header>
                 <ion-card-title class="flex items-center gap-2"
                   ><img
@@ -141,7 +177,7 @@
               </ion-card-content>
             </ion-card>
 
-            <ion-card>
+            <ion-card v-if="platform === 'lens'">
               <ion-card-header>
                 <ion-card-title class="flex items-center gap-2"
                   ><span class="lens-icon-mobile"
@@ -252,7 +288,7 @@
               </ion-card-content>
             </ion-card>
 
-            <ion-card>
+            <ion-card v-if="platform === 'x'">
               <ion-card-header>
                 <ion-card-title class="flex items-center gap-2"
                   ><img src="/assets/icon/x.svg" alt="" class="h-6 w-6" />X via
@@ -324,7 +360,7 @@
               </ion-card-content>
             </ion-card>
 
-            <ion-card>
+            <ion-card v-if="platform === 'threads'">
               <ion-card-header>
                 <ion-card-title class="flex items-center gap-2"><img src="/assets/icon/threads.svg" alt="" class="h-6 w-6" />Threads</ion-card-title>
                 <ion-card-subtitle>{{ threadsConnection ? "Connected on this device" : "Connect with a tester token or Buffer" }}</ion-card-subtitle>
@@ -360,6 +396,8 @@
                 </template>
               </ion-card-content>
             </ion-card>
+            </div>
+            </div>
 
             <ion-card>
               <ion-card-header>
@@ -453,6 +491,35 @@
           </template>
         </section>
         <section
+          v-show="activeTab === 'import'"
+          id="import-panel"
+          role="tabpanel"
+          aria-labelledby="import-tab"
+        >
+          <h1 class="mb-2 text-2xl font-semibold">Import from self-hosted</h1>
+          <p class="mb-4 text-sm text-stone-400">
+            Connect over HTTPS to copy your saved connections to this device.
+            Connections from the instance overwrite conflicting local connections;
+            other local connections are kept. Only use an instance you trust.
+            Some providers rotate session tokens, so you may need to reconnect
+            on one device later.
+          </p>
+          <form @submit.prevent="importConnections">
+            <ion-item>
+              <ion-input v-model="importUrl" label="Instance URL" label-placement="stacked" type="url" placeholder="https://crosspost.example.com" required />
+            </ion-item>
+            <ion-item>
+              <ion-input v-model="importUsername" label="Username" label-placement="stacked" autocomplete="username" required />
+            </ion-item>
+            <ion-item class="mb-4">
+              <ion-input v-model="importPassword" label="Password" label-placement="stacked" type="password" autocomplete="current-password" required />
+            </ion-item>
+            <ion-button expand="block" type="submit" :disabled="importBusy">
+              {{ importBusy ? "Importing…" : "Import connections" }}
+            </ion-button>
+          </form>
+        </section>
+        <section
           v-show="activeTab === 'about'"
           id="about-panel"
           role="tabpanel"
@@ -503,6 +570,7 @@
           :aria-selected="activeTab === tab.id"
           :aria-controls="`${tab.id}-panel`"
           :class="{ active: activeTab === tab.id }"
+          :disabled="importBusy"
           @click="activeTab = tab.id"
         >
           <ion-icon :icon="tab.icon" aria-hidden="true" />
@@ -517,6 +585,9 @@
 import { computed, defineAsyncComponent, onMounted, reactive, ref } from "vue";
 import { Browser } from "@capacitor/browser";
 import FarcasterIcon from "icons/src/farcaster.vue";
+import MastodonIcon from "icons/src/mastodon.vue";
+import ConnectionOrderHandle from "shared/src/components/ConnectionOrderHandle.vue";
+import { CONNECTION_LABELS, useConnectionOrder } from "shared/src/utils/connection-order";
 import {
   IonButton,
   IonCard,
@@ -537,7 +608,7 @@ import {
   IonToast,
   IonToolbar,
 } from "@ionic/vue";
-import { chatbubbleEllipsesOutline, linkOutline, informationCircleOutline } from "ionicons/icons";
+import { chatbubbleEllipsesOutline, cloudDownloadOutline, linkOutline, informationCircleOutline } from "ionicons/icons";
 import { useMainStore, openPostModal } from "@/store/main";
 import {
   connectBlueSky,
@@ -560,6 +631,9 @@ import { connectLocalThreads, disconnectLocalThreads, getLocalThreadsConnection,
 import { bufferProfileUrl, profileUrl } from "shared/src/utils/requests/profile-url";
 import { createFarcasterAuthRequest, farcasterAuthMessage, type FarcasterConnection } from "shared/src/utils/requests/farcaster-api";
 import { connectLocalFarcaster, connectLocalFarcasterWallet, disconnectLocalFarcaster, getLocalFarcasterConnection } from "shared/src/utils/requests/local-farcaster";
+import { importSelfhostConnections } from "shared/src/utils/requests/selfhost-import";
+import { connectLocalMastodonToken, disconnectLocalMastodon, finishLocalMastodonOAuth, getLocalMastodon, startLocalMastodonOAuth } from "shared/src/utils/requests/local-mastodon";
+import type { MastodonConnection, MastodonOAuth } from "shared/src/utils/requests/mastodon-api";
 
 type LensAddress = `0x${string}`;
 interface LensAccountIdentity {
@@ -577,9 +651,12 @@ const CrossPostModal = defineAsyncComponent(() => import("@/views/CrossPostModal
 const tabs = [
   { id: "crosspost", label: "Cross-post", icon: chatbubbleEllipsesOutline },
   { id: "connections", label: "Connections", icon: linkOutline },
+  { id: "import", label: "Import", icon: cloudDownloadOutline },
   { id: "about", label: "About", icon: informationCircleOutline },
 ] as const;
 const activeTab = ref<(typeof tabs)[number]["id"]>("crosspost");
+const connectionList = ref<HTMLElement | null>(null);
+const { order: connectionOrder, orderError, keyboardMove } = useConnectionOrder(connectionList);
 const store = useMainStore();
 const bskyHandle = ref("");
 const connectedBlueskyHandle = ref("");
@@ -602,6 +679,12 @@ const threadsBusy = ref(false);
 const farcasterConnection = ref<FarcasterConnection | null>(null);
 const farcasterToken = ref("");
 const farcasterBusy = ref(false);
+const mastodonConnection = ref<MastodonConnection | null>(null);
+const mastodonInstanceUrl = ref("");
+const mastodonToken = ref("");
+const mastodonCode = ref("");
+const mastodonBusy = ref(false);
+const mastodonPending = ref<{ authorizationUrl: string; pending: MastodonOAuth } | null>(null);
 const storageConnection = ref<StorageConnection | null>(null);
 const storageUnreadable = ref(false);
 const storageForm = reactive<StorageConnection>({ provider: "r2", endpoint: "", region: "auto", bucket: "", accessKeyId: "", secretAccessKey: "" });
@@ -612,7 +695,7 @@ const lensAccount = ref<LensAccountIdentity | null>(null);
 const lensWalletAddress = ref<LensAddress | "">("");
 const lensAccounts = ref<LensAccountChoice[]>([]);
 const selectedLensAccount = ref("");
-const canCrossPost = computed(() => isBskyConnected.value || isLensConnected.value || isXConnected.value || !!threadsConnection.value || !!farcasterConnection.value);
+const canCrossPost = computed(() => isBskyConnected.value || isLensConnected.value || isXConnected.value || !!threadsConnection.value || !!farcasterConnection.value || !!mastodonConnection.value);
 const blueskyProfileUrl = computed(() => isBskyConnected.value ? profileUrl("bsky", connectedBlueskyHandle.value) : undefined);
 const lensProfileUrl = computed(() => isLensConnected.value ? profileUrl("lens", lensAccount.value?.handle) : undefined);
 const farcasterProfileUrl = computed(() => profileUrl("farcaster", farcasterConnection.value?.username));
@@ -629,6 +712,10 @@ const toastOpen = ref(false);
 const toastMessage = ref("");
 const connectionsReady = ref(false);
 const connectionLoadError = ref("");
+const importUrl = ref("");
+const importUsername = ref("");
+const importPassword = ref("");
+const importBusy = ref(false);
 
 const showToast = (message: string) => {
   toastMessage.value = message;
@@ -667,6 +754,7 @@ const loadConnections = async () => {
     bufferConnection.value = await getStoredBufferConnection() ?? null;
     threadsConnection.value = await getLocalThreadsConnection() ?? null;
     farcasterConnection.value = await getLocalFarcasterConnection() ?? null;
+    mastodonConnection.value = await getLocalMastodon() ?? null;
     try {
       storageConnection.value = await getStoredStorageConnection() ?? null;
       storageUnreadable.value = false;
@@ -686,6 +774,71 @@ const loadConnections = async () => {
   }
 };
 onMounted(loadConnections);
+
+const connectMastodonToken = async () => {
+  mastodonBusy.value = true;
+  try {
+    mastodonConnection.value = await connectLocalMastodonToken(mastodonInstanceUrl.value, mastodonToken.value);
+    mastodonToken.value = "";
+    if (store.userData.connected) store.userData.connected.mastodon = true;
+    showToast("Connected Mastodon.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not connect Mastodon.");
+  } finally { mastodonBusy.value = false; }
+};
+
+const beginMastodon = async () => {
+  mastodonBusy.value = true;
+  try {
+    mastodonPending.value = await startLocalMastodonOAuth(mastodonInstanceUrl.value);
+    await Browser.open({ url: mastodonPending.value.authorizationUrl });
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not start Mastodon authorization.");
+  } finally { mastodonBusy.value = false; }
+};
+
+const finishMastodon = async () => {
+  if (!mastodonPending.value) return;
+  mastodonBusy.value = true;
+  try {
+    mastodonConnection.value = await finishLocalMastodonOAuth(mastodonPending.value.pending, mastodonCode.value);
+    mastodonCode.value = "";
+    mastodonPending.value = null;
+    if (store.userData.connected) store.userData.connected.mastodon = true;
+    showToast("Connected Mastodon.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not finish Mastodon authorization.");
+  } finally { mastodonBusy.value = false; }
+};
+
+const disconnectMastodon = async () => {
+  mastodonBusy.value = true;
+  try {
+    await disconnectLocalMastodon();
+    mastodonConnection.value = null;
+    if (store.userData.connected) store.userData.connected.mastodon = false;
+    showToast("Disconnected Mastodon.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not disconnect Mastodon.");
+  } finally { mastodonBusy.value = false; }
+};
+
+const importConnections = async () => {
+  importBusy.value = true;
+  try {
+    const count = await importSelfhostConnections(importUrl.value, importUsername.value, importPassword.value);
+    connectionsReady.value = false;
+    await loadConnections();
+    showToast(connectionLoadError.value
+      ? "Connections imported, but the connection list could not be refreshed."
+      : `Successfully imported ${count} connection${count === 1 ? "" : "s"}.`);
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Could not import connections.");
+  } finally {
+    importPassword.value = "";
+    importBusy.value = false;
+  }
+};
 
 const connectFarcaster = async (wallet: boolean) => {
   farcasterBusy.value = true;

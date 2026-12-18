@@ -42,7 +42,7 @@ open `http://localhost:3000`. SQLite data and its generated encryption key persi
 in the `localcrosspost-data` volume. For a serverless PostgreSQL deployment, set
 `DATABASE_URL` and `APP_ENCRYPTION_KEY` in the host's environment instead.
 
-The self-hosted web app supports Bluesky, Lens, Farcaster, X via Buffer, and Threads via
+The self-hosted web app supports Bluesky, Mastodon, Lens, Farcaster, X via Buffer, and Threads via
 Buffer or the official Threads API. It encrypts provider
 passwords, API keys, and access/refresh tokens in the database with AES-256-GCM. Lens
 uses the Palus public Lens app ID; it does not require you to register your own app.
@@ -64,6 +64,21 @@ or after reinstalling. Native Android requests use
 Capacitor's HTTPS client.
 The pinned secure-storage plugin is patched to fail closed if Android Keystore
 or a storage write fails; retain that patch when updating the plugin.
+
+Mastodon can be connected using an access token or the authorization-code flow.
+Enter the HTTPS origin of your instance; authorization shows a code to paste back
+into the app. The self-hosted server permits public instance addresses only, pins
+DNS during each request, and does not follow redirects. Android uses native HTTPS.
+Mastodon accepts up to four attachments; Android limits each to 40 MB.
+
+Android's Import tab copies connections from your account on a trusted self-hosted
+instance. Enter its HTTPS URL and login credentials; redirects are not followed.
+Imported connections overwrite matching local connections (including the alternate
+Threads connection method), while unrelated connections remain. The import includes
+provider tokens and storage credentials. Some providers rotate session tokens: a
+copied session, especially Lens, may later require reconnecting on one device.
+Connection cards can be reordered using their drag handles (or arrow keys); the
+order is stored independently in each browser or on each Android device.
 
 ### Temporary storage
 

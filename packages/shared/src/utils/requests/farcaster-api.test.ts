@@ -27,6 +27,13 @@ test('exchanges a wallet signature and validates the resulting account', async (
     await expect(exchangeFarcasterSignature({ ...request, params: { ...request.params, nonce: 'bad' } }, `0x${'ab'.repeat(65)}`)).rejects.toThrow('Invalid')
 })
 
+test('reports an invalid token on Farcaster authentication errors', async () => {
+    globalThis.fetch = (async () => Response.json({ message: 'Bad request' }, { status: 400 })) as typeof fetch
+    await expect(connectFarcasterToken('wrong')).rejects.toThrow('Invalid or expired Farcaster token (HTTP 400)')
+    globalThis.fetch = (async () => Response.json({ message: 'Service unavailable' }, { status: 503 })) as typeof fetch
+    await expect(connectFarcasterToken('token')).rejects.toThrow('Service unavailable')
+})
+
 test('uploads an image before publishing without forwarding the token to the upload host', async () => {
     let castBody: { text: string; embeds: string[] } | undefined
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -75,11 +82,28 @@ test('uploads a video using tus and embeds the returned source URL', async () =>
             return new Response(null, { status: 204, headers: { 'Upload-Offset': '5' } })
         }
         if (url.includes('/uploaded-video?')) {
-            return Response.json({ result: { video: { state: 'processing', embed: { sourceUrl: 'https://video.example/source' } } } })
+            return Response.json({ result: { video: { state: 'ready', embed: { sourceUrl: 'https://video.example/source' } } } })
         }
         expect(JSON.parse(String(init?.body)).embeds).toEqual(['https://video.example/source'])
         return Response.json({ result: { cast: { hash: '0x1234' } } })
     }) as typeof fetch
     await publishFarcaster({ token: 'token', fid: 42, username: 'alice' }, 'Hello', [new File(['video'], 'a.mp4', { type: 'video/mp4' })])
     expect(calls).toHaveLength(5)
+})
+
+test('uploads a video through the Farcaster stream host without forwarding the token', async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith('/prepare-video-upload')) {
+            return Response.json({ result: { videoId: 'video-id', uploadUrl: 'https://stream.farcaster.xyz/v1/upload-video-with-tus?videoId=video-id', headers: {}, metadata: {} } })
+        }
+        if (url.startsWith('https://stream.farcaster.xyz/')) {
+            expect(new Headers(init?.headers).has('authorization')).toBe(false)
+            if (init?.method === 'POST') return new Response(null, { status: 201, headers: { Location: '/v1/upload-video-with-tus/session' } })
+            return new Response(null, { status: 204, headers: { 'Upload-Offset': '5' } })
+        }
+        if (url.includes('/uploaded-video?')) return Response.json({ result: { video: { state: 'ready', embed: { sourceUrl: 'https://video.example/source' } } } })
+        return Response.json({ result: { cast: { hash: '0x1234' } } })
+    }) as typeof fetch
+    await expect(publishFarcaster({ token: 'token', fid: 42, username: 'alice' }, 'Hello', [new File(['video'], 'a.mp4', { type: 'video/mp4' })])).resolves.toEqual({ hash: '0x1234' })
 })

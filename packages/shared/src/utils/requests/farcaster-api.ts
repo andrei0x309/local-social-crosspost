@@ -17,6 +17,12 @@ export interface FarcasterAuthRequest {
 
 const native = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
 
+class FarcasterApiError extends Error {
+    constructor(readonly status: number, message: string) {
+        super(message)
+    }
+}
+
 const apiRequest = async <T>(path: string, method: 'GET' | 'POST' | 'PUT', token: string, body?: unknown, deviceId?: string): Promise<T> => {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -28,16 +34,16 @@ const apiRequest = async <T>(path: string, method: 'GET' | 'POST' | 'PUT', token
         status = response.status
         data = response.data
         if (typeof data === 'string') {
-            try { data = JSON.parse(data) } catch { throw new Error(`Farcaster returned an unreadable response (${status}).`) }
+            try { data = JSON.parse(data) } catch { throw new FarcasterApiError(status, `Farcaster returned an unreadable response (${status}).`) }
         }
     } else {
         const response = await fetch(`${API}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error' })
         status = response.status
-        try { data = await response.json() } catch { throw new Error(`Farcaster returned an unreadable response (${status}).`) }
+        try { data = await response.json() } catch { throw new FarcasterApiError(status, `Farcaster returned an unreadable response (${status}).`) }
     }
     if (status < 200 || status >= 300 || !data || typeof data !== 'object') {
         const message = data && typeof data === 'object' && 'message' in data && typeof data.message === 'string' ? data.message : `Request failed (${status}).`
-        throw new Error(`Farcaster: ${message}`)
+        throw new FarcasterApiError(status, `Farcaster: ${message}`)
     }
     return data as T
 }
@@ -45,7 +51,15 @@ const apiRequest = async <T>(path: string, method: 'GET' | 'POST' | 'PUT', token
 export const connectFarcasterToken = async (value: string, expiresAt?: number): Promise<FarcasterConnection> => {
     const token = value.trim()
     if (!token || token.length > 10000) throw new Error('Enter a Farcaster token.')
-    const response = await apiRequest<{ result?: { user?: { fid?: number; username?: string } } }>('/v2/me', 'GET', token)
+    let response: { result?: { user?: { fid?: number; username?: string } } }
+    try {
+        response = await apiRequest('/v2/me', 'GET', token)
+    } catch (error) {
+        if (error instanceof FarcasterApiError && [400, 401, 403].includes(error.status)) {
+            throw new Error(`Invalid or expired Farcaster token (HTTP ${error.status}).`, { cause: error })
+        }
+        throw error
+    }
     const user = response.result?.user
     if (!user || !Number.isSafeInteger(user.fid) || !user.fid || !user.username || !/^[a-z0-9_.-]+$/i.test(user.username)) {
         throw new Error('Farcaster did not return a valid account.')
@@ -86,10 +100,10 @@ export const exchangeFarcasterSignature = async (request: FarcasterAuthRequest, 
     return connectFarcasterToken(token.secret, token.expiresAt ?? request.params.expiresAt)
 }
 
-const uploadUrl = (value: string, host: string) => {
+const uploadUrl = (value: string, hosts: string[]) => {
     let url: URL
     try { url = new URL(value) } catch { throw new Error('Farcaster returned an invalid media upload URL.') }
-    if (url.protocol !== 'https:' || url.hostname !== host || url.port || url.username || url.password) {
+    if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.port || url.username || url.password) {
         throw new Error('Farcaster returned an unsupported media upload host.')
     }
     return url
@@ -110,7 +124,7 @@ const uploadImage = async (token: string, file: File) => {
     if (!result?.url || !result.optimisticImageId || !/^[a-z0-9-]+$/i.test(result.optimisticImageId)) {
         throw new Error('Farcaster did not return valid image upload details.')
     }
-    const url = uploadUrl(result.url, 'upload.imagedelivery.net').href
+    const url = uploadUrl(result.url, ['upload.imagedelivery.net']).href
     let status: number
     if (native()) {
         const uploaded = await CapacitorHttp.post({
@@ -137,7 +151,8 @@ const uploadVideo = async (token: string, file: File) => {
     if (!result?.uploadUrl || !result.videoId || !/^[a-z0-9-]+$/i.test(result.videoId)) {
         throw new Error('Farcaster did not return valid video upload details.')
     }
-    const endpoint = uploadUrl(result.uploadUrl, 'upload.videodelivery.net')
+    const uploadHosts = ['stream.farcaster.xyz', 'upload.videodelivery.net']
+    const endpoint = uploadUrl(result.uploadUrl, uploadHosts)
     const metadata = `name ${btoa('video')},filetype ${btoa(file.type)}`
     let status: number
     let location: string | null
@@ -154,7 +169,7 @@ const uploadVideo = async (token: string, file: File) => {
         location = created.headers.get('Location')
     }
     if (status !== 201 || !location) throw new Error(`Farcaster video upload initialization failed (${status}).`)
-    const target = uploadUrl(new URL(location, endpoint).href, 'upload.videodelivery.net').href
+    const target = uploadUrl(new URL(location, endpoint).href, uploadHosts).href
     const headers = { 'Tus-Resumable': '1.0.0', 'Upload-Offset': '0', 'Content-Type': 'application/offset+octet-stream' }
     let offset: string | null | undefined
     if (native()) {
@@ -167,14 +182,14 @@ const uploadVideo = async (token: string, file: File) => {
         offset = uploaded.headers.get('Upload-Offset')
     }
     if (status !== 204 || offset !== String(file.size)) throw new Error(`Farcaster video upload was not confirmed (${status}).`)
-    for (let attempt = 0; attempt < 12; attempt++) {
+    for (let attempt = 0; attempt < 60; attempt++) {
         const state = await apiRequest<{ result?: { video?: { state?: string; embed?: { sourceUrl?: string } } } }>(
             `/v1/uploaded-video?videoId=${encodeURIComponent(result.videoId)}`, 'GET', token
         )
         const source = state.result?.video?.embed?.sourceUrl
-        if (source && /^https:\/\//i.test(source)) return source
-        if (state.result?.video?.state === 'error') throw new Error('Farcaster could not process the uploaded video.')
-        if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, 5000))
+        if (state.result?.video?.state === 'ready' && source && /^https:\/\//i.test(source)) return source
+        if (state.result?.video?.state === 'error' || state.result?.video?.state === 'failed') throw new Error('Farcaster could not process the uploaded video.')
+        if (attempt < 59) await new Promise((resolve) => setTimeout(resolve, 5000))
     }
     throw new Error('Farcaster video processing timed out. Try again later.')
 }

@@ -20,6 +20,7 @@
     "preset": "jest-presets/jest/node"
   },
   "devDependencies": {
+    "@types/sortablejs": "^1.15.8",
     "tsup": "^6.7.0",
     "typescript": "^5.9.3"
   },
@@ -33,6 +34,7 @@
     "@walletconnect/safe-json": "^1.0.2",
     "aws4fetch": "^1.0.20",
     "capacitor-secure-storage-plugin": "0.15.0",
+    "sortablejs": "^1.15.6",
     "viem": "^2.58.13"
   }
 }

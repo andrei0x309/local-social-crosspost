@@ -6,11 +6,12 @@ import { isBufferConnected } from './buffer'
 import { readSecret, removeSecret, writeSecret } from './secret-storage'
 import { getLocalThreadsConnection } from './local-threads'
 import { getLocalFarcasterConnection } from './local-farcaster'
+import { getLocalMastodon } from './local-mastodon'
 
 export const BLUESKY_SERVICE_URL = 'https://bsky.social'
-const LOCAL_ACCOUNTS_KEY = 'localcrosspost.local-posting-accounts'
+export const LOCAL_ACCOUNTS_KEY = 'localcrosspost.local-posting-accounts'
 
-export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['bsky', 'lens', 'x', 'threads', 'farcaster']
+export const LOCAL_POSTING_PLATFORMS: TPlatform[] = ['x', 'threads', 'bsky', 'mastodon', 'farcaster', 'lens']
 
 interface BlueskySession {
     did: string
@@ -78,8 +79,8 @@ export const restoreLocalPostingConnections = async (store: IMainStore) => {
     const connected = !!accounts.bsky
     const lensConnected = Boolean(await getStoredLensAccount())
     store.userData.connected = {
-        mastodon: false,
         ...store.userData.connected,
+        mastodon: Boolean(await getLocalMastodon()),
         farcaster: Boolean(await getLocalFarcasterConnection()),
         threads: Boolean(await getLocalThreadsConnection()),
         bsky: connected,

@@ -10,6 +10,8 @@ import { saveConnection } from '../utils/repository'
 import { publishThreads, refreshThreadsToken, type ThreadsSession } from '../../../../packages/shared/src/utils/requests/threads-api'
 import type { StorageConnection } from '../../../../packages/shared/src/utils/requests/object-storage'
 import { publishFarcaster, type FarcasterConnection } from '../../../../packages/shared/src/utils/requests/farcaster-api'
+import { publishMastodon, type MastodonConnection } from '../../../../packages/shared/src/utils/requests/mastodon-api'
+import { requestMastodon } from '../utils/providers/mastodon'
 
 const errorMessage = (error: unknown) => {
   if (error && typeof error === 'object' && 'statusMessage' in error) {
@@ -26,7 +28,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 413, statusMessage: 'The post upload is larger than 105 MB.' })
   }
   const { text, platforms, files } = readPostForm(await readMultipartFormData(event))
-  if (!platforms.length || platforms.some((platform) => !['bsky', 'buffer', 'lens', 'threads', 'farcaster'].includes(platform))) {
+  if (!platforms.length || platforms.some((platform) => !['bsky', 'buffer', 'lens', 'threads', 'farcaster', 'mastodon'].includes(platform))) {
     throw createError({ statusCode: 400, statusMessage: 'Choose at least one supported connected platform.' })
   }
 
@@ -34,7 +36,7 @@ export default defineEventHandler(async (event) => {
     try {
       const connection = await getConnection(user.id, platform)
       if (!connection) {
-        const platformName = platform === 'bsky' ? 'Bluesky' : platform === 'buffer' ? 'Buffer' : platform === 'threads' ? 'Threads' : platform === 'farcaster' ? 'Farcaster' : 'Lens'
+        const platformName = platform === 'bsky' ? 'Bluesky' : platform === 'buffer' ? 'Buffer' : platform === 'threads' ? 'Threads' : platform === 'farcaster' ? 'Farcaster' : platform === 'mastodon' ? 'Mastodon' : 'Lens'
         throw createError({ statusCode: 400, statusMessage: `Connect ${platformName} first.` })
       }
       const threadsMode = platform === 'threads' ? (JSON.parse(connection.metadata) as { mode?: string }).mode : undefined
@@ -52,6 +54,8 @@ export default defineEventHandler(async (event) => {
             const storage = storageRow ? openSecret<StorageConnection>(storageRow.encryptedSecret) : undefined
             return publishThreads(session, text, files.map((file) => ({ filename: file.filename, mimeType: file.mimeType, bytes: file.data })), storage)
           })()
+        : platform === 'mastodon'
+        ? await publishMastodon(openSecret<MastodonConnection>(connection.encryptedSecret), text, files.map((file) => ({ name: file.filename, type: file.mimeType, bytes: file.data })), requestMastodon)
         : platform === 'farcaster'
         ? await publishFarcaster(openSecret<FarcasterConnection>(connection.encryptedSecret), text, files.map((file) => new File([new Uint8Array(file.data)], file.filename, { type: file.mimeType })))
         : platform === 'bsky'
