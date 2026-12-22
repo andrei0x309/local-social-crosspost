@@ -38,3 +38,4 @@ apps/selfhost/data/
 
 # cloudflare
 .wrangler
+project-context.txt
