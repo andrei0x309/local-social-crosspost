@@ -1,21 +1,25 @@
 import type { IMainStore } from 'shared/src/types/store'
 import type { Ref } from 'vue'
 import { fetchWAuth } from '../auth'
-import { wait } from '../time';
+import { wait } from '../time'
 
-export const API_BASE = import.meta.env.VITE_YUP_API_BASE;
+export const API_BASE = import.meta.env.VITE_YUP_API_BASE
 // export const API_BASE = import.meta.env.VITE_YUP_API_BASE.replace('api.yup.io', 'fstun.flashsoft.eu');
 
 export const getMastodonAuthUrl = async ({
   store,
-  instanceURL
+  instanceURL,
 }: {
   store: IMainStore
   instanceURL: string
 }) => {
-  const req = await fetchWAuth(store, `${API_BASE}/mastodon/get-auth-url?instanceURL=${instanceURL}`, {
-    method: 'GET',
-  })
+  const req = await fetchWAuth(
+    store,
+    `${API_BASE}/mastodon/get-auth-url?instanceURL=${instanceURL}`,
+    {
+      method: 'GET',
+    },
+  )
 
   if (!req.ok) {
     return ''
@@ -48,7 +52,7 @@ export const connectToMastodon = async ({
   stackAlertError,
   stackAlertSuccess,
   settingsModal,
-  cancelWaiting
+  cancelWaiting,
 }: {
   store: IMainStore
   instanceURL: string
@@ -56,7 +60,7 @@ export const connectToMastodon = async ({
   isConnectToMastodon: Ref<boolean>
   stackAlertError: (msg: string) => void
   stackAlertSuccess: (msg: string) => void
-  settingsModal: Ref<boolean>,
+  settingsModal: Ref<boolean>
   cancelWaiting: Ref<boolean>
 }) => {
   if (isConnectToMastodon.value) return
@@ -70,7 +74,6 @@ export const connectToMastodon = async ({
     settingsModal.value = false
     return false
   }
-
 
   window.open(url, '_blank')
   let timeout = 300000
@@ -101,10 +104,7 @@ export const connectToMastodon = async ({
     }
     await wait(500)
     timeout -= 500
-    if (timeout <= 0) {
-      break
-    }
-  } while (true)
+  } while (timeout > 0)
 
   if (!connected) {
     isConnectToMastodon.value = false
@@ -144,8 +144,8 @@ export const disconnectMastodon = async ({
     const req = await fetchWAuth(store, `${API_BASE}/web3-auth`, {
       method: 'DELETE',
       body: JSON.stringify({
-        platforms: ['mastodon']
-      })
+        platforms: ['mastodon'],
+      }),
     })
 
     if (!req.ok) {
@@ -162,7 +162,7 @@ export const disconnectMastodon = async ({
     }
     return true
   } catch (e) {
-    console.error(e);
+    console.error(e)
     return false
   }
 }

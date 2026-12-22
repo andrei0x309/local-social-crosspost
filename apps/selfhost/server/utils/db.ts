@@ -45,7 +45,7 @@ const sqliteStatements = [
     token_hash TEXT NOT NULL,
     created_at TEXT NOT NULL
   )`,
-  'CREATE UNIQUE INDEX IF NOT EXISTS api_tokens_hash_unique ON api_tokens (token_hash)'
+  'CREATE UNIQUE INDEX IF NOT EXISTS api_tokens_hash_unique ON api_tokens (token_hash)',
 ]
 
 const createSqliteDatabase = (url: string) => {
@@ -61,8 +61,16 @@ const createPostgresDatabase = (url: string) => {
 export type SqliteDatabase = ReturnType<typeof createSqliteDatabase>
 export type PostgresDatabase = ReturnType<typeof createPostgresDatabase>
 export type DatabaseHandle =
-  | { dialect: 'sqlite'; db: SqliteDatabase['db']; client: SqliteDatabase['client'] }
-  | { dialect: 'postgres'; db: PostgresDatabase['db']; client: PostgresDatabase['client'] }
+  | {
+      dialect: 'sqlite'
+      db: SqliteDatabase['db']
+      client: SqliteDatabase['client']
+    }
+  | {
+      dialect: 'postgres'
+      db: PostgresDatabase['db']
+      client: PostgresDatabase['client']
+    }
 
 let databasePromise: Promise<DatabaseHandle> | undefined
 
@@ -72,7 +80,8 @@ const initializeSchema = async (database: DatabaseHandle) => {
     for (const statement of sqliteStatements) {
       await database.db.run(sql.raw(statement))
     }
-    await database.db.insert(sqliteSchema.settings)
+    await database.db
+      .insert(sqliteSchema.settings)
       .values({ key: 'registration_open', value: 'true' })
       .onConflictDoNothing()
     return
@@ -81,7 +90,8 @@ const initializeSchema = async (database: DatabaseHandle) => {
   for (const statement of sqliteStatements) {
     await database.db.execute(sql.raw(statement))
   }
-  await database.db.insert(postgresSchema.settings)
+  await database.db
+    .insert(postgresSchema.settings)
     .values({ key: 'registration_open', value: 'true' })
     .onConflictDoNothing()
 }
@@ -89,7 +99,11 @@ const initializeSchema = async (database: DatabaseHandle) => {
 const createDatabase = async (): Promise<DatabaseHandle> => {
   const databaseUrl = process.env.DATABASE_URL?.trim()
   const normalizedUrl = databaseUrl?.toLowerCase()
-  if (databaseUrl && (normalizedUrl?.startsWith('postgres://') || normalizedUrl?.startsWith('postgresql://'))) {
+  if (
+    databaseUrl &&
+    (normalizedUrl?.startsWith('postgres://') ||
+      normalizedUrl?.startsWith('postgresql://'))
+  ) {
     assertEncryptionKey()
     const database = createPostgresDatabase(databaseUrl)
     const handle: DatabaseHandle = { dialect: 'postgres', ...database }
@@ -97,7 +111,9 @@ const createDatabase = async (): Promise<DatabaseHandle> => {
     return handle
   }
   if (databaseUrl) {
-    throw new Error('DATABASE_URL must be a PostgreSQL connection string or left empty for SQLite.')
+    throw new Error(
+      'DATABASE_URL must be a PostgreSQL connection string or left empty for SQLite.',
+    )
   }
 
   const dataDirectory = resolve(process.env.APP_DATA_DIR || './data')

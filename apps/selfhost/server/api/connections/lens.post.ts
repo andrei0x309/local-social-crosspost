@@ -14,12 +14,20 @@ export default defineEventHandler(async (event) => {
     accountAvatarUrl?: string
   }>(event)
   return connectLensSession(user.id, {
-    accountAddress: typeof body?.accountAddress === 'string' ? body.accountAddress : '',
-    walletAddress: typeof body?.walletAddress === 'string' ? body.walletAddress : '',
+    accountAddress:
+      typeof body?.accountAddress === 'string' ? body.accountAddress : '',
+    walletAddress:
+      typeof body?.walletAddress === 'string' ? body.walletAddress : '',
     accessToken: typeof body?.accessToken === 'string' ? body.accessToken : '',
-    refreshToken: typeof body?.refreshToken === 'string' ? body.refreshToken : '',
-    accountHandle: typeof body?.accountHandle === 'string' ? body.accountHandle : undefined,
-    accountName: typeof body?.accountName === 'string' ? body.accountName : undefined,
-    accountAvatarUrl: typeof body?.accountAvatarUrl === 'string' ? body.accountAvatarUrl : undefined
+    refreshToken:
+      typeof body?.refreshToken === 'string' ? body.refreshToken : '',
+    accountHandle:
+      typeof body?.accountHandle === 'string' ? body.accountHandle : undefined,
+    accountName:
+      typeof body?.accountName === 'string' ? body.accountName : undefined,
+    accountAvatarUrl:
+      typeof body?.accountAvatarUrl === 'string'
+        ? body.accountAvatarUrl
+        : undefined,
   })
 })

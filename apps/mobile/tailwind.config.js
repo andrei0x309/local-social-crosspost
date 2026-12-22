@@ -8,18 +8,22 @@ export default {
     extend: {
       colors: {
         teal: {
-          100: '#096'
-        }
-      }
+          100: '#096',
+        },
+      },
     },
     screens: {
-      'xxxxs': '280px',
-      'xxxs': '320px',
-      'xxs': '360px',
-      'xs': '400px',
-      ...defaultTheme.screens
-    }
+      xxxxs: '280px',
+      xxxs: '320px',
+      xxs: '360px',
+      xs: '400px',
+      ...defaultTheme.screens,
+    },
   },
-  content: ['index.html', 'src/**/*.{vue,html}', '../../packages/**/*.{vue,html}'],
-  plugins: []
+  content: [
+    'index.html',
+    'src/**/*.{vue,html}',
+    '../../packages/**/*.{vue,html}',
+  ],
+  plugins: [],
 }

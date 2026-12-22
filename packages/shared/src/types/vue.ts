@@ -1,3 +1,3 @@
-import { defineComponent } from 'vue'
+import type { defineComponent } from 'vue'
 
 export type dComponent = undefined | ReturnType<typeof defineComponent>

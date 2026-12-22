@@ -1,20 +1,29 @@
 import { defineStore } from 'pinia'
-import { AlertInfo } from 'shared/src/types/common'
+import type { AlertInfo } from 'shared/src/types/common'
 
 const useAlertStack = defineStore('alertStack', {
   state: () => {
     return {
-      alertStack: [] as unknown as AlertInfo[]
+      alertStack: [] as unknown as AlertInfo[],
     }
-  }
+  },
 })
 
 type AlertStorType = ReturnType<typeof useAlertStack>
 
 let alertStack: AlertStorType
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const stackAlert = ({ message, type, update, router }: { message: string; type: string, update?: boolean, router?: any }) => {
+const stackAlert = ({
+  message,
+  type,
+  update,
+  router,
+}: {
+  message: string
+  type: string
+  update?: boolean
+  router?: unknown
+}) => {
   if (alertStack && alertStack.alertStack.length < 4) {
     const id = crypto.randomUUID()
     if (update && router) {
@@ -25,8 +34,11 @@ const stackAlert = ({ message, type, update, router }: { message: string; type: 
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const stackAlertSuccess = (message: string, update = false, router: any = null) => {
+const stackAlertSuccess = (
+  message: string,
+  update = false,
+  router: unknown = null,
+) => {
   stackAlert({ message, type: 'success', update, router })
 }
 
@@ -42,4 +54,10 @@ const setAlertStack = (store: AlertStorType) => {
   alertStack = store
 }
 
-export { useAlertStack, setAlertStack, stackAlertSuccess, stackAlertError, stackAlertWarning }
+export {
+  useAlertStack,
+  setAlertStack,
+  stackAlertSuccess,
+  stackAlertError,
+  stackAlertWarning,
+}

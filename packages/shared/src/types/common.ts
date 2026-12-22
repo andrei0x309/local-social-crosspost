@@ -3,5 +3,5 @@ export interface AlertInfo {
   message: string
   id: string
   update?: boolean
-  router?: any
+  router?: unknown
 }

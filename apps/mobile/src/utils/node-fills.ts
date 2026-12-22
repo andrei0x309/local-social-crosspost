@@ -1,4 +1,8 @@
-(window as any).global = window;
-(window as any).process = {
-    env: { DEBUG: undefined },
-};
+const nodeWindow = window as Window & {
+  global: Window
+  process: { env: { DEBUG: undefined } }
+}
+nodeWindow.global = window
+nodeWindow.process = {
+  env: { DEBUG: undefined },
+}

@@ -1,16 +1,13 @@
 import type { Web3Media } from './media'
-import type { mediaType } from '../post'
-
-
 
 export interface Web3FarcasterRawReply {
   attachments: {
     openGraph: [{ url: string; image: string }]
   }
   text: string
-  "body.data.text"?: string
-  "body.username"?: string
-  "meta.avatar"?: string
+  'body.data.text'?: string
+  'body.username'?: string
+  'meta.avatar'?: string
   body?: {
     data?: {
       text: string
@@ -30,7 +27,7 @@ export interface Web3FarcasterRawReply {
   }
   threadMerkleRoot: string
   threadHash?: string
-  timestamp: number  
+  timestamp: number
   hash: string
   meta?: {
     avatar?: string

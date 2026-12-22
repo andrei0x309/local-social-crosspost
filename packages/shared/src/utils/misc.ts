@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 
 const videoExtensions = ['mp4', 'webm', 'ogg', 'avi', 'mov', 'm3u8', 'mkv']
 
-export const gini = function (data: number[], unordered = true) {
+export const gini = (data: number[], unordered = true) => {
   if (!Array.isArray(data)) {
     throw new Error('Data set is not an array.')
   }
@@ -11,10 +11,10 @@ export const gini = function (data: number[], unordered = true) {
     throw new Error('Data set is an empty array.')
   }
 
-  data = data.map(function (value) {
+  data = data.map((value) => {
     value = Number(value)
 
-    if (isNaN(value)) {
+    if (Number.isNaN(value)) {
       throw new Error('Data set contains non-numbers.')
     }
 
@@ -30,7 +30,7 @@ export const gini = function (data: number[], unordered = true) {
   if (unordered) {
     for (let i = 0; i < data.length; i++) {
       for (let j = 0; j < data.length; j++) {
-        if (i != j) {
+        if (i !== j) {
           sum1 += Math.abs(data[i] - data[j])
         }
       }
@@ -44,23 +44,23 @@ export const gini = function (data: number[], unordered = true) {
     }
   }
 
-  if (sum2 == 0) {
+  if (sum2 === 0) {
     return 0
   }
 
-  return sum1 / (2 * Math.pow(data.length, 2) * (sum2 / data.length))
+  return sum1 / (2 * data.length ** 2 * (sum2 / data.length))
 }
 
 export const convertToCSV = (arr: unknown[]) => {
-  const array = typeof arr != 'object' ? JSON.parse(arr) : arr
+  const array = typeof arr !== 'object' ? JSON.parse(arr) : arr
   let str = ''
   for (let i = 0; i < array.length; i++) {
     let line = ''
     for (const index in array[i]) {
-      if (line != '') line += ','
+      if (line !== '') line += ','
       line += array[i][index]
     }
-    str += line + '\n'
+    str += `${line}\n`
   }
   return str
 }
@@ -77,38 +77,47 @@ export const exportFile = (fileName: string, content: string, type = 'csv') => {
   document.body.removeChild(link)
 }
 
-
 export const formatNumber = (num: number, digits = 0) => {
   return Intl.NumberFormat('en-US', {
     notation: 'compact',
-    maximumFractionDigits: digits
+    maximumFractionDigits: digits,
   }).format(num)
 }
 
-export const truncteEVMAddr = (addr: string) => ((addr ?? '').length > 4 ? addr.substring(0, 5) + '...' + addr.substring(addr.length - 3) : '')
+export const truncteEVMAddr = (addr: string) =>
+  (addr ?? '').length > 4
+    ? `${addr.substring(0, 5)}...${addr.substring(addr.length - 3)}`
+    : ''
 
-export const truncateSocialHandle = (handle: string) => ((handle ?? '').length > 18 ? handle.substring(0, 9) + '..' + handle.substring(handle.length - 9) : handle)
+export const truncateSocialHandle = (handle: string) =>
+  (handle ?? '').length > 18
+    ? `${handle.substring(0, 9)}..${handle.substring(handle.length - 9)}`
+    : handle
 
 export const truncateText = (text: string, maxLength: number): string => {
-  if ((text ?? "").length <= maxLength) {
-    return text;
+  if ((text ?? '').length <= maxLength) {
+    return text
   }
 
-  const truncatedText = text.slice(0, maxLength - 3);
-  return truncatedText + '...';
+  const truncatedText = text.slice(0, maxLength - 3)
+  return `${truncatedText}...`
 }
 
 export const openLink = (url: string) => {
   const win = window?.open(url, '_blank')
   win?.focus()
 }
-export const isValidAddress = (addr: string) => addr.match(/0x[0-9a-f]{40}/i) !== null
+export const isValidAddress = (addr: string) =>
+  addr.match(/0x[0-9a-f]{40}/i) !== null
 
-export const makeRandomPreview = (remote = false) => remote ? `https://crosspost.pages.dev/picsum/${Math.floor(Math.random() * 99)}.webp` : `/picsum/${Math.floor(Math.random() * 99)}.webp`;
+export const makeRandomPreview = (remote = false) =>
+  remote
+    ? `https://crosspost.pages.dev/picsum/${Math.floor(Math.random() * 99)}.webp`
+    : `/picsum/${Math.floor(Math.random() * 99)}.webp`
 
 export const isImage = (url: string, images: string[]) => {
   if (url.includes('data:image')) return true
-  if (videoExtensions.some(e => url.endsWith(e))) return false
+  if (videoExtensions.some((e) => url.endsWith(e))) return false
   if (images.includes(url)) return true
   return /^https?:\/\/.+\.(jpg|jpeg|png|webp|avif|gif|svg)$/.test(url)
 }
@@ -131,44 +140,47 @@ export const getVideoTypeFromUrl = (url: string) => {
 export const isProbablyPage = (url: string) => {
   const imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'svg']
   const knownAssetHost = ['imagedelivery.net']
-  if (knownAssetHost.some(h => url.includes(h))) return false
+  if (knownAssetHost.some((h) => url.includes(h))) return false
   let extension = url.split('.').pop()?.trim()?.toLowerCase()
   if (extension?.includes('?')) extension = extension.split('?')[0].trim()
-  return ![...imageExtensions, ...videoExtensions].some(e => e === extension)
+  return ![...imageExtensions, ...videoExtensions].some((e) => e === extension)
 }
 
 export const digestSha256 = async (message: string) => {
-  const msgUint8 = new TextEncoder().encode(message);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", msgUint8);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  const hashHex = hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-  return hashHex;
-};
+  const msgUint8 = new TextEncoder().encode(message)
+  const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8)
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  const hashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('')
+  return hashHex
+}
 
 export const linkify = (text: string) => {
-  return text.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank">$1</a>')
+  return text.replace(
+    /(https?:\/\/[^\s]+)/g,
+    '<a href="$1" target="_blank">$1</a>',
+  )
 }
 
 export const breakify = (text: string) => {
   return text.replace(/(?:\r\n|\r|\n)/g, '<br>')
 }
 
-export const deRef = <T> (ref: Ref<T>): T => {
+export const deRef = <T>(ref: Ref<T>): T => {
   return (ref as any)._rawValue
 }
 export class CancelablePromise {
-  promise: Promise<any>;
-  cancel = () => { };
+  promise: Promise<any>
+  cancel = () => {}
 
   constructor(promise: Promise<any>) {
     this.promise = Promise.race([
       promise,
       new Promise((resolve) => {
         this.cancel = () => {
-          resolve(false);
-        };
+          resolve(false)
+        }
       }),
-    ]);
+    ])
   }
 }
 
@@ -180,8 +192,8 @@ export const getPostType = (post: any) => {
 }
 
 export const validateEmail = (email: string) => {
-  const re = /\S+@\S+\.\S+/;
-  return re.test(email);
+  const re = /\S+@\S+\.\S+/
+  return re.test(email)
 }
 
 export const corsify = (url: string) => {

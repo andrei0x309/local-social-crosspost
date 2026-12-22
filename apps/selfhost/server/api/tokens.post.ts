@@ -10,7 +10,11 @@ export default defineEventHandler(async (event) => {
   const user = await requireUser(event)
   const body = await readBody<{ name?: unknown }>(event)
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  if (!name || name.length > 100) throw createError({ statusCode: 400, statusMessage: 'Enter a token name of up to 100 characters.' })
+  if (!name || name.length > 100)
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Enter a token name of up to 100 characters.',
+    })
   const secret = `lc_${randomBytes(32).toString('base64url')}`
   const token = await createApiToken(user.id, name, hashSessionToken(secret))
   return { ...token, secret }

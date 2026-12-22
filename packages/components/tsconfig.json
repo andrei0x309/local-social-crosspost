@@ -14,8 +14,15 @@
     "lib": ["esnext", "dom"],
     "types": ["vite/client"],
     "skipLibCheck": true,
-    "outDir": "./dist",
+    "outDir": "./dist"
   },
-  "include": ["./**/*.js", "./**/*.ts", "./**/*.d.ts", "./**/*.tsx", "./**/*.vue", "./**/*.vue"],
+  "include": [
+    "./**/*.js",
+    "./**/*.ts",
+    "./**/*.d.ts",
+    "./**/*.tsx",
+    "./**/*.vue",
+    "./**/*.vue"
+  ],
   "exclude": ["node_modules", "dist", "build", "test", "example"]
 }

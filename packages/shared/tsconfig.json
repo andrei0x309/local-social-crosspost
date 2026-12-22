@@ -11,12 +11,19 @@
     "sourceMap": false,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "lib": ["esnext", "dom", ],
+    "lib": ["esnext", "dom"],
     "skipLibCheck": true,
     "types": ["vite/client", "bun-types/test"],
     "rootDir": "./src",
-    "outDir": "./dist",
+    "outDir": "./dist"
   },
-  "include": ["./src/**/*.js", "./src/**/*.ts", "./src/**/*.d.ts", "./src/**/*.tsx", "./src/**/*.vue", "./src/**/*.vue"],
+  "include": [
+    "./src/**/*.js",
+    "./src/**/*.ts",
+    "./src/**/*.d.ts",
+    "./src/**/*.tsx",
+    "./src/**/*.vue",
+    "./src/**/*.vue"
+  ],
   "exclude": ["node_modules", "dist", "build", "test", "example"]
 }

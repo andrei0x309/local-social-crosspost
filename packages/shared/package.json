@@ -30,12 +30,18 @@
     "@lens-chain/sdk": "^1.0.3",
     "@lens-chain/storage-client": "^1.0.6",
     "@lens-protocol/metadata": "^2.1.0",
+    "@reown/appkit": "^2.0.0",
+    "@reown/appkit-adapter-wagmi": "^2.0.0",
+    "@wagmi/connectors": "^8",
+    "@wagmi/core": "^3.6.10",
     "@walletconnect/ethereum-provider": "^2.26.1",
     "@walletconnect/keyvaluestorage": "^1.1.1",
     "@walletconnect/safe-json": "^1.0.2",
     "aws4fetch": "^1.0.20",
+    "canonicalize": "^4.0.0",
     "capacitor-secure-storage-plugin": "0.15.0",
     "sortablejs": "^1.15.6",
-    "viem": "^2.58.13"
+    "viem": "^2.58.13",
+    "wagmi": "^3"
   }
 }

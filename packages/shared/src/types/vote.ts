@@ -1,4 +1,4 @@
-import { IDepsWeb3Profile } from 'shared/src/types/web3/web3Deps'
+import type { IDepsWeb3Profile } from 'shared/src/types/web3/web3Deps'
 
 export interface Vote {
   influence: number

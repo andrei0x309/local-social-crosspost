@@ -3,7 +3,7 @@ export const MENU_BUTTONS = {
   collections: 'collectionsButton',
   followers: 'followersButton',
   wallet: 'walletButton',
-  settings: 'settingsButton'
+  settings: 'settingsButton',
 }
 
 export const BUTTONS_ORDER = {
@@ -11,5 +11,5 @@ export const BUTTONS_ORDER = {
   collectionsButton: 1,
   followersButton: 2,
   walletButton: 3,
-  settingsButton: 4
+  settingsButton: 4,
 }

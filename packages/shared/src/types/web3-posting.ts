@@ -1,67 +1,74 @@
-export type TPlatform = 'bsky' | 'lens' | 'x' | 'threads' | 'farcaster' | 'mastodon'
+export type TPlatform =
+  'bsky' | 'lens' | 'x' | 'threads' | 'farcaster' | 'mastodon'
 
 export type TMedia = Partial<Record<TPlatform, string | Blob>>
 
 export interface IReplyTo {
-    bsky?: string
-    lens?: string
-    x?: string
+  bsky?: string
+  lens?: string
+  x?: string
 }
 
 export type TChannel = {
-    _id: string
-    id: string
-    name: string
-    image_url: string
-    parent_url: string
-    description: string
+  _id: string
+  id: string
+  name: string
+  image_url: string
+  parent_url: string
+  description: string
 }
 export interface ISendPostData {
-    content: string
-    platforms: TPlatform[]
-    media: TMedia[]
-    replyTo?: IReplyTo
-    time?: number
+  content: string
+  platforms: TPlatform[]
+  media: TMedia[]
+  replyTo?: IReplyTo
+  time?: number
 }
 
 export interface IWeb3ThreadTask {
-    _id: string
-    platforms: string[]
-    posts: Array<{
-        crossPostGroupId?: string,
-        postIds: Record<TPlatform, any>[] | undefined | {},
-        media: Record<TPlatform, any>[] | undefined,
-        content: string | {
-            [key: string]: string
+  _id: string
+  platforms: string[]
+  posts: Array<{
+    crossPostGroupId?: string
+    postIds: Record<TPlatform, any>[] | Record<string, never> | undefined
+    media: Record<TPlatform, any>[] | undefined
+    content:
+      | string
+      | {
+          [key: string]: string
         }
-        replyTo: Record<TPlatform, any> | undefined | {},
-        status: { ok: boolean, message?: string, retryable?: boolean } | {}
-    }>
-    threadIndex: number,
-    accountId: string,
-    scheduledUnixTime?: number,
-    postedFromScheduler: boolean,
-    address: string,
-    createdAt: Date
-    updatedAt: Date
+    replyTo: Partial<Record<TPlatform, any>> | undefined
+    status:
+      | { ok: boolean; message?: string; retryable?: boolean }
+      | Record<string, never>
+  }>
+  threadIndex: number
+  accountId: string
+  scheduledUnixTime?: number
+  postedFromScheduler: boolean
+  address: string
+  createdAt: Date
+  updatedAt: Date
 }
 
 export interface IWeb3PostTask {
-    _id: string
-    platforms: string[]
-    media: Record<TPlatform, any>[] | undefined,
-    content: string | {
+  _id: string
+  platforms: string[]
+  media: Record<TPlatform, any>[] | undefined
+  content:
+    | string
+    | {
         [key: string]: string
-    }
-    replyTo: Record<TPlatform, any> | undefined,
-    accountId: string
-    status: { ok: boolean, message?: string, retryable?: boolean }
-    crossPostGroupId?: string,
-    scheduledUnixTime?: number,
-    postedFromScheduler: boolean,
-    address: string,
-    taskId: string,
-    threadId: string,
-    createdAt: Date
-    updatedAt: Date
+      }
+  replyTo: Record<TPlatform, any> | undefined
+  accountId: string
+  status: { ok: boolean; message?: string; retryable?: boolean }
+  crossPostGroupId?: string
+  scheduledUnixTime?: number
+  postedFromScheduler: boolean
+  address: string
+  taskId: string
+  threadId: string
+  createdAt: Date
+  updatedAt: Date
 }

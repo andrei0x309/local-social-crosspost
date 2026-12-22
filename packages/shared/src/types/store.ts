@@ -1,4 +1,4 @@
-import type { TPlatform } from "./web3-posting"
+import type { TPlatform } from './web3-posting'
 
 export interface IStoreUserData {
   account: string
@@ -45,13 +45,11 @@ export interface IMainStore {
     disableNativeLikes?: boolean
   }
   pushNotifications?: string[]
-  version?: string,
+  version?: string
   openPostModalReply?: any
   openPostModal?: boolean
   openPostShareLink?: string
   openPostPlatforms?: TPlatform[]
-
-
 }
 
 export interface ICollection {

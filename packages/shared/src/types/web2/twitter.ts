@@ -7,7 +7,7 @@ export interface TweetData {
   body: string
   verified: boolean
   mediaEntities: mediaType[]
-  crossPostGroup?: Object
+  crossPostGroup?: Record<string, unknown>
 }
 
 export interface TweetRaw {

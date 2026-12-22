@@ -82,7 +82,7 @@ export interface IPost {
         description: string
         originalUrl: string
         url: string
-      }
+      },
     ]
     createdAt?: string
     updatedAt?: string
@@ -100,9 +100,7 @@ export interface IPost {
       avatar: string
       bio: string
       fullname: string
-      verifications: [
-        string
-      ]
+      verifications: [string]
     }
     lens: {
       avatar: string
@@ -111,7 +109,7 @@ export interface IPost {
     }
     noData: boolean
     updatedAt: string
-    yup: {}
+    yup: Record<string, unknown>
     fullname: string
     avatar: string
     handle: string
@@ -121,21 +119,23 @@ export interface IPost {
   [key: string]: any
 }
 
-export type IProcessedPost = ReturnType<typeof reactive<{
-  id: string
-  title: string
-  content: string
-  image: string
-  createdAt: string
-  url: string
-  isVideo: boolean
-  videoType: string
-  positiveWeight: number
-  negativeWeight: number
-  tweetInfo?: Record<string, any>
-  web3Preview?: Record<string, any>
-  [key: string]: any
-}>>
+export type IProcessedPost = ReturnType<
+  typeof reactive<{
+    id: string
+    title: string
+    content: string
+    image: string
+    createdAt: string
+    url: string
+    isVideo: boolean
+    videoType: string
+    positiveWeight: number
+    negativeWeight: number
+    tweetInfo?: Record<string, any>
+    web3Preview?: Record<string, any>
+    [key: string]: any
+  }>
+>
 
 export interface IPostShareInfo {
   title: string

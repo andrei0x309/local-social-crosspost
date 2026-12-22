@@ -7,4 +7,3 @@ export * from './store'
 export * from './vote'
 export * from './vue'
 export * from './notification'
-
