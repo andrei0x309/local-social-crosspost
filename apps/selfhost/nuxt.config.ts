@@ -34,19 +34,7 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
-    preset: 'cloudflare_module',
-    cloudflare: {
-      deployConfig: true,
-      nodeCompat: true,
-      wrangler: {
-        assets: {
-          // Serves static files first without invoking the Worker
-          run_worker_first: false,
-          // Prevents missing static files (like .map or favicon.ico) from waking up the Worker
-          not_found_handling: 'none',
-        },
-      },
-    },
+    preset: 'node-server',
   },
   typescript: {
     strict: true,
