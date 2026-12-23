@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const platform = getRouterParam(event, 'platform')
   if (
     !platform ||
-    !['bsky', 'buffer', 'lens', 'storage', 'threads', 'farcaster'].includes(
+    !['bsky', 'buffer', 'lens', 'storage', 'threads', 'farcaster', 'mastodon'].includes(
       platform,
     )
   ) {
