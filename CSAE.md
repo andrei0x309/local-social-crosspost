@@ -1,47 +1,31 @@
 # Child Safety Standards Policy
 
-Publication of the Child Safety Standards
+LocalCrosspost is committed to maintaining the highest standards for protecting children and preventing Child Sexual Abuse and Exploitation (CSAE) and Child Sexual Abuse Material (CSAM). This policy outlines how LocalCrosspost operates in compliance with Google Play's Child Safety Standards.
 
-As a responsible company committed to creating a safe and positive community for all users, especially young people, the developer welcomes the introduction of the Child Safety Standards Policy on the Google Play Store. This policy is an important step in ensuring that apps offered on the platform meet the highest standards for protecting children and young people.
+## Zero Tolerance for CSAE and CSAM
 
-## Objectives of the Child Safety Standards Policy
+LocalCrosspost strictly prohibits any use of the software to create, upload, transmit, distribute, or facilitate Child Sexual Abuse Material (CSAM) or Child Sexual Abuse and Exploitation (CSAE).
 
-The Child Safety Standards Policy pursues several key objectives that we as a company support and actively implement:
+## Application Architecture & Scope
 
-## Reporting System
+LocalCrosspost is a **local-first client utility** that enables users to compose posts on their own device and publish them directly to their existing accounts on third-party social networks (Bluesky, Lens, X via Buffer, Threads, Mastodon, and Farcaster):
 
-Users can report harmful or development-impairing content in the app with just a few clicks.
+- **No Central Content Hosting or Social Feed:** LocalCrosspost does not operate a central social network, public feed, search directory, or content-hosting server.
+- **No User-to-User Discovery or Messaging:** The app contains no public user profiles, follower graphs, direct messaging, chat rooms, or comment sections where minors could be contacted or groomed.
+- **No Monetization or Advertising:** The app contains no advertisements, in-app purchases, or monetization mechanisms.
 
-## Protection of Privacy
+## Third-Party Platform Enforcement & Reporting
 
-We respect the privacy of our users and ensure that no personal data is collected from users.
-Privacy Policy link: [Privacy Policy](./PRIVACY_POLICY.md)
+Because LocalCrosspost transmits content directly from the user's device to the user's connected accounts on external platforms:
 
-## Age Verification
+- **Account Eligibility:** Users must hold valid accounts on the connected third-party platforms, which enforce their own age restrictions and terms of service.
+- **Platform Moderation:** All published text, images, and videos are subject to the automated CSAM detection, content moderation, and trust-and-safety enforcement of the destination platforms (Bluesky, Lens, Buffer/X, Meta Threads, Mastodon instances, and Farcaster).
+- **Reporting Harmful Content:** Any suspected CSAM or CSAE content observed on destination social networks should be reported immediately through the native reporting tools of those respective platforms as well as to relevant law enforcement authorities and the National Center for Missing & Exploited Children (NCMEC).
 
-Registration on the app is only available for users aged 18 and above.
+## Privacy & Data Protection
 
-## Moderation System
+LocalCrosspost respects user privacy and stores provider credentials locally on the user's device using Android Keystore encryption without collecting personal data. For full details, see the [Privacy Policy](./PRIVACY_POLICY.md).
 
-The robust moderation system powered by third-party AI, ensures that harmful or development-impairing content is removed promptly and does not remain publicly visible for long.
+## Contact
 
-## Images and Videos
-
-Third party AI-powered algorithm reviews all images and videos before publication and blocks inappropriate content when necessary.
-
-We are committed to removing content unsuitable for children and young people from our platform.
-
-## Grooming
-
-We enforce a zero-tolerance policy towards all forms of cyber grooming. If any suspicion arises, we take immediate and comprehensive action. This includes restricting the communication capabilities of the suspected account and conducting a thorough review of the reported behavior by our safety team. If the suspicion is confirmed, the account will be permanently banned, and the case may be referred to the relevant authorities.
-We are committed to removing content unsuitable for children and young people from our platform.
-
-## Advertising and Monetization
-
-There is no monetization and advertising in the app.
-
-## Community Safety
-
-The safety of children and young people is our top priority. By adhering to the Child Safety Standards Policy, we are actively helping to create a safe and positive experience for all users in our community. We encourage our users to participate in fostering a respectful and secure environment.
-
-For more information on the Child Safety Standards Policy and specific requirements, please visit the official Google Play Developer Policy page.
+For safety inquiries or to report concerns related to LocalCrosspost, please contact the developer through the official project repository.
