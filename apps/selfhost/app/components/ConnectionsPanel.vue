@@ -18,7 +18,11 @@ import {
   useConnectionOrder,
 } from "../../../../packages/shared/src/utils/connection-order";
 import type { ConnectionSummary } from "../types/connections";
-const props = defineProps<{ connections: ConnectionSummary[]; refreshConnections: () => Promise<void>; demo: boolean }>();
+const props = defineProps<{
+  connections: ConnectionSummary[];
+  refreshConnections: () => Promise<void>;
+  demo: boolean;
+}>();
 const emit = defineEmits<{ selectionChange: [] }>();
 const selectedPlatforms = defineModel<string[]>({ required: true });
 const connections = toRef(props, "connections");
@@ -46,7 +50,8 @@ const lensChoices = ref<LensAccountChoices>();
 const lensError = ref("");
 const connectionError = ref("");
 const connectionBusy = ref("");
-const isConnected = (platform: string) => connections.value.some((connection) => connection.platform === platform);
+const isConnected = (platform: string) =>
+  connections.value.some((connection) => connection.platform === platform);
 const connectionFor = (platform: string) =>
   connections.value?.find((connection) => connection.platform === platform);
 
@@ -380,174 +385,81 @@ const shortAddress = (address?: string) =>
 </script>
 
 <template>
-<section class="space-y-6">
-        <p
-          v-if="connectionError"
-          role="alert"
-          class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          {{ connectionError }}
-        </p>
-        <p v-if="orderError" role="alert" class="text-sm text-red-600">
-          {{ orderError }}
-        </p>
-        <fieldset :disabled="demo" class="min-w-0">
-        <div ref="connectionList" class="grid gap-4 md:grid-cols-3">
-          <div v-for="platform in connectionOrder" :key="platform" class="relative">
-            <ConnectionOrderHandle
-              :label="CONNECTION_LABELS[platform]"
-              @keydown="keyboardMove(platform, $event)"
-            />
-            <article
-              v-if="platform === 'mastodon'"
-              class="surface flex h-full flex-col p-5"
-            >
-              <div class="flex items-center gap-3">
-                <span
-                  class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
-                >
-                  <UIcon name="simple-icons:mastodon" class="size-5" />
-                </span>
-                <h2 class="font-semibold text-slate-950">Mastodon</h2>
-              </div>
-              <template v-if="isConnected('mastodon')">
-                <p class="muted mt-4 text-sm">
-                  Connected as @{{ connectionFor("mastodon")?.metadata.username }}
-                </p>
-                <a
-                  v-if="connectedProfileUrl('mastodon')"
-                  :href="connectedProfileUrl('mastodon')"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="mt-2 text-sm text-indigo-600 underline"
-                  >Open Mastodon profile</a
-                >
-                <UButton
-                  class="mt-4"
-                  color="neutral"
-                  variant="outline"
-                  :loading="connectionBusy === 'mastodon'"
-                  @click="disconnect('mastodon')"
-                  >Disconnect</UButton
-                >
-              </template>
-              <template v-else>
-                <p class="muted mt-4 text-sm">
-                  Enter your instance and connect with an access token or authorize this
-                  app.
-                </p>
-                <UInput
-                  v-model="mastodonForm.instance"
-                  class="mt-4 w-full"
-                  type="url"
-                  placeholder="https://mastodon.social"
-                  aria-label="Mastodon instance URL"
-                  :disabled="!!mastodonPending"
-                />
-                <template v-if="!mastodonPending">
-                  <form class="mt-3 space-y-3" @submit.prevent="connectMastodon">
-                    <UInput
-                      v-model="mastodonForm.token"
-                      class="w-full"
-                      type="password"
-                      placeholder="Access token"
-                      autocomplete="new-password"
-                      required
-                    />
-                    <UButton type="submit" block :loading="connectionBusy === 'mastodon'"
-                      >Connect token</UButton
-                    >
-                  </form>
-                  <UButton
-                    class="mt-3"
-                    block
-                    color="neutral"
-                    variant="outline"
-                    :loading="connectionBusy === 'mastodon'"
-                    @click="beginMastodon"
-                    >Authorize with Mastodon</UButton
-                  >
-                </template>
-                <form v-else class="mt-3 space-y-3" @submit.prevent="finishMastodon">
-                  <a
-                    :href="mastodonPending.authorizationUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-sm text-indigo-600 underline"
-                    >Open Mastodon authorization</a
-                  >
-                  <p class="muted text-xs">
-                    Authorize the app, then paste the displayed code below.
-                  </p>
+  <section class="space-y-6">
+    <p
+      v-if="connectionError"
+      role="alert"
+      class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+    >
+      {{ connectionError }}
+    </p>
+    <p v-if="orderError" role="alert" class="text-sm text-red-600">
+      {{ orderError }}
+    </p>
+    <fieldset :disabled="demo" class="min-w-0">
+      <div ref="connectionList" class="grid gap-4 md:grid-cols-3">
+        <div v-for="platform in connectionOrder" :key="platform" class="relative">
+          <ConnectionOrderHandle
+            :label="CONNECTION_LABELS[platform]"
+            @keydown="keyboardMove(platform, $event)"
+          />
+          <article
+            v-if="platform === 'mastodon'"
+            class="surface flex h-full flex-col p-5"
+          >
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              >
+                <UIcon name="simple-icons:mastodon" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Mastodon</h2>
+            </div>
+            <template v-if="isConnected('mastodon')">
+              <p class="muted mt-4 text-sm">
+                Connected as @{{ connectionFor("mastodon")?.metadata.username }}
+              </p>
+              <a
+                v-if="connectedProfileUrl('mastodon')"
+                :href="connectedProfileUrl('mastodon')"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="mt-2 text-sm text-indigo-600 underline"
+                >Open Mastodon profile</a
+              >
+              <UButton
+                class="mt-4"
+                color="neutral"
+                variant="outline"
+                :loading="connectionBusy === 'mastodon'"
+                @click="disconnect('mastodon')"
+                >Disconnect</UButton
+              >
+            </template>
+            <template v-else>
+              <p class="muted mt-4 text-sm">
+                Enter your instance and connect with an access token or authorize this
+                app.
+              </p>
+              <UInput
+                v-model="mastodonForm.instance"
+                class="mt-4 w-full"
+                type="url"
+                placeholder="https://mastodon.social"
+                aria-label="Mastodon instance URL"
+                :disabled="!!mastodonPending"
+              />
+              <template v-if="!mastodonPending">
+                <form class="mt-3 space-y-3" @submit.prevent="connectMastodon">
                   <UInput
-                    v-model="mastodonForm.code"
+                    v-model="mastodonForm.token"
                     class="w-full"
-                    placeholder="Authorization code"
-                    autocomplete="off"
-                    required
-                  />
-                  <UButton type="submit" block :loading="connectionBusy === 'mastodon'"
-                    >Finish connection</UButton
-                  >
-                  <UButton
-                    block
-                    color="neutral"
-                    variant="outline"
-                    @click="mastodonPending = undefined"
-                    >Cancel</UButton
-                  >
-                </form>
-              </template>
-            </article>
-            <article
-              v-if="platform === 'farcaster'"
-              class="surface flex h-full flex-col p-5"
-            >
-              <div class="flex items-center gap-3">
-                <span
-                  class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
-                >
-                  <UIcon name="simple-icons:farcaster" class="size-5" />
-                </span>
-                <h2 class="font-semibold text-slate-950">Farcaster</h2>
-              </div>
-              <template v-if="isConnected('farcaster')">
-                <p class="muted mt-4 text-sm">
-                  Connected as @{{ connectionFor("farcaster")?.metadata.username }}
-                </p>
-                <a
-                  v-if="connectedProfileUrl('farcaster')"
-                  :href="connectedProfileUrl('farcaster')"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="mt-2 text-sm text-indigo-600 underline"
-                  >Open Farcaster profile</a
-                >
-                <UButton
-                  class="mt-4"
-                  color="neutral"
-                  variant="outline"
-                  :loading="connectionBusy === 'farcaster'"
-                  @click="disconnect('farcaster')"
-                  >Disconnect</UButton
-                >
-              </template>
-              <template v-else>
-                <p class="muted mt-4 text-sm">
-                  Paste a Farcaster token or sign with the wallet that owns your FID.
-                  Wallet login requests a 1,000-day token with access to your account, not
-                  just posting. Disconnecting here does not revoke it.
-                </p>
-                <form class="mt-4 space-y-3" @submit.prevent="connectFarcaster(false)">
-                  <UInput
-                    v-model="farcasterToken"
-                    class="w-full"
-                    placeholder="Farcaster token"
                     type="password"
+                    placeholder="Access token"
                     autocomplete="new-password"
                     required
                   />
-                  <UButton type="submit" block :loading="connectionBusy === 'farcaster'"
+                  <UButton type="submit" block :loading="connectionBusy === 'mastodon'"
                     >Connect token</UButton
                   >
                 </form>
@@ -556,433 +468,530 @@ const shortAddress = (address?: string) =>
                   block
                   color="neutral"
                   variant="outline"
-                  :loading="connectionBusy === 'farcaster'"
-                  @click="connectFarcaster(true)"
-                  >Connect wallet</UButton
+                  :loading="connectionBusy === 'mastodon'"
+                  @click="beginMastodon"
+                  >Authorize with Mastodon</UButton
                 >
               </template>
-            </article>
-            <article v-if="platform === 'bsky'" class="surface flex h-full flex-col p-5">
-              <div class="flex items-center gap-3">
-                <span
-                  class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              <form v-else class="mt-3 space-y-3" @submit.prevent="finishMastodon">
+                <a
+                  :href="mastodonPending.authorizationUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-sm text-indigo-600 underline"
+                  >Open Mastodon authorization</a
                 >
-                  <UIcon name="simple-icons:bluesky" class="size-5" />
-                </span>
-                <h2 class="font-semibold text-slate-950">Bluesky</h2>
-              </div>
-              <p class="muted mt-4 text-sm">
-                {{
-                  isConnected("bsky")
-                    ? `Connected as @${connectionFor("bsky")?.metadata.handle}`
-                    : "Use a Bluesky app password; your account password is never needed."
-                }}
-              </p>
-              <a
-                v-if="connectedProfileUrl('bsky')"
-                :href="connectedProfileUrl('bsky')"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="mt-2 text-sm text-indigo-600 underline"
-                >Open Bluesky profile</a
-              >
-              <form
-                v-if="!isConnected('bsky')"
-                class="mt-4 space-y-3"
-                @submit.prevent="connectBluesky"
-              >
-                <UInput
-                  v-model="blueskyForm.identifier"
-                  class="w-full"
-                  placeholder="Handle or email"
-                  autocomplete="username"
-                  required
-                />
-                <UInput
-                  v-model="blueskyForm.appPassword"
-                  class="w-full"
-                  placeholder="App password"
-                  type="password"
-                  autocomplete="new-password"
-                  required
-                />
-                <UButton type="submit" block :loading="connectionBusy === 'bsky'"
-                  >Connect Bluesky</UButton
-                >
-              </form>
-              <UButton
-                v-else
-                class="mt-4"
-                color="neutral"
-                variant="outline"
-                :loading="connectionBusy === 'bsky'"
-                @click="disconnect('bsky')"
-              >
-                Disconnect
-              </UButton>
-            </article>
-            <article v-if="platform === 'x'" class="surface flex h-full flex-col p-5">
-              <div class="flex items-center gap-3">
-                <span
-                  class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
-                >
-                  <UIcon name="simple-icons:x" class="size-5" />
-                </span>
-                <h2 class="font-semibold text-slate-950">X via Buffer</h2>
-              </div>
-              <p class="muted mt-4 text-sm">
-                {{
-                  isConnected("buffer")
-                    ? "Connected. Channel discovery is cached until you refresh."
-                    : "Connect Buffer with your API key, then choose an X channel."
-                }}
-              </p>
-              <form
-                v-if="!isConnected('buffer')"
-                class="mt-4 space-y-3"
-                @submit.prevent="connectBuffer"
-              >
-                <UInput
-                  v-model="bufferApiKey"
-                  class="w-full"
-                  placeholder="Buffer API key"
-                  type="password"
-                  autocomplete="new-password"
-                  required
-                />
-                <UButton type="submit" block :loading="connectionBusy === 'buffer'"
-                  >Connect Buffer</UButton
-                >
-              </form>
-              <div v-else class="mt-4 space-y-3">
-                <select
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  :value="connectionFor('buffer')?.metadata.selectedChannelId"
-                  :disabled="connectionBusy === 'buffer'"
-                  aria-label="Select X channel"
-                  @change="changeBufferChannel"
-                >
-                  <option
-                    v-for="channel in connectionFor('buffer')?.metadata.channels || []"
-                    :key="channel.id"
-                    :value="channel.id"
-                  >
-                    {{ channel.displayName || channel.name }}
-                  </option>
-                </select>
                 <p class="muted text-xs">
-                  Cached
-                  {{ connectionFor('buffer')?.metadata.channelsCachedAt
-                  ? new Date(connectionFor('buffer')!.metadata.channelsCachedAt!).toLocaleString()
-                  : 'channel list' }}
+                  Authorize the app, then paste the displayed code below.
                 </p>
-                <a
-                  v-if="connectedProfileUrl('buffer')"
-                  :href="connectedProfileUrl('buffer')"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="block text-sm text-indigo-600 underline"
-                  >Open X profile</a
+                <UInput
+                  v-model="mastodonForm.code"
+                  class="w-full"
+                  placeholder="Authorization code"
+                  autocomplete="off"
+                  required
+                />
+                <UButton type="submit" block :loading="connectionBusy === 'mastodon'"
+                  >Finish connection</UButton
                 >
-                <div class="flex gap-2">
-                  <UButton
-                    class="flex-1"
-                    color="neutral"
-                    variant="outline"
-                    :loading="connectionBusy === 'buffer'"
-                    @click="refreshBuffer"
-                    >Refresh channels</UButton
-                  >
-                  <UButton
-                    color="neutral"
-                    variant="outline"
-                    :loading="connectionBusy === 'buffer'"
-                    @click="disconnect('buffer')"
-                    >Disconnect</UButton
-                  >
-                </div>
-              </div>
-            </article>
-            <article v-if="platform === 'lens'" class="surface flex h-full flex-col p-5">
-              <div class="flex items-center gap-3">
-                <span
-                  class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+                <UButton
+                  block
+                  color="neutral"
+                  variant="outline"
+                  @click="mastodonPending = undefined"
+                  >Cancel</UButton
                 >
-                  <span class="lens-icon"><img :src="'/lens.svg'" alt="" /></span>
-                </span>
-                <h2 class="font-semibold text-slate-950">Lens</h2>
-              </div>
-              <p class="muted mt-4 flex-1 text-sm">
-                {{
-                  isConnected("lens")
-                    ? connectionFor("lens")?.metadata.accountHandle ||
-                      connectionFor("lens")?.metadata.accountName ||
-                      shortAddress(connectionFor("lens")?.metadata.accountAddress)
-                    : "Sign in with your wallet. LocalCrosspost uses Palus's Lens app ID and enables Signless."
-                }}
-              </p>
-              <p v-if="isConnected('lens')" class="muted mt-1 text-xs">
-                {{ shortAddress(connectionFor("lens")?.metadata.accountAddress) }}
+              </form>
+            </template>
+          </article>
+          <article
+            v-if="platform === 'farcaster'"
+            class="surface flex h-full flex-col p-5"
+          >
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              >
+                <UIcon name="simple-icons:farcaster" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Farcaster</h2>
+            </div>
+            <template v-if="isConnected('farcaster')">
+              <p class="muted mt-4 text-sm">
+                Connected as @{{ connectionFor("farcaster")?.metadata.username }}
               </p>
               <a
-                v-if="connectedProfileUrl('lens')"
-                :href="connectedProfileUrl('lens')"
+                v-if="connectedProfileUrl('farcaster')"
+                :href="connectedProfileUrl('farcaster')"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="mt-2 text-sm text-indigo-600 underline"
-                >Open Lens profile</a
+                >Open Farcaster profile</a
               >
-              <div v-if="isConnected('lens')" class="mt-4">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  :loading="connectionBusy === 'lens'"
-                  @click="disconnect('lens')"
-                >
-                  Disconnect
-                </UButton>
-              </div>
-              <div v-else-if="lensChoices" class="mt-4 space-y-2">
-                <button
-                  v-for="account in lensChoices.accounts"
-                  :key="account.address"
-                  type="button"
-                  class="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-indigo-400"
-                  :disabled="connectionBusy === 'lens'"
-                  @click="connectLensAccount(account)"
-                >
-                  <img
-                    v-if="account.avatarUrl"
-                    :src="account.avatarUrl"
-                    alt=""
-                    class="size-9 rounded-full object-cover"
-                  />
-                  <span
-                    v-else
-                    class="flex size-9 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold"
-                  >
-                    {{
-                      (account.handle || account.name || "L").slice(0, 1).toUpperCase()
-                    }}
-                  </span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-semibold text-slate-800">{{
-                      account.handle || account.name || shortAddress(account.address)
-                    }}</span>
-                    <span class="block text-xs text-slate-500">{{
-                      shortAddress(account.address)
-                    }}</span>
-                  </span>
-                  <UIcon name="i-lucide-arrow-right" class="size-4 text-slate-400" />
-                </button>
-                <UButton
-                  class="w-full"
-                  color="neutral"
-                  variant="outline"
-                  :disabled="connectionBusy === 'lens'"
-                  @click="lensChoices = undefined"
-                >
-                  Cancel
-                </UButton>
-              </div>
               <UButton
-                v-else
                 class="mt-4"
                 color="neutral"
                 variant="outline"
-                :loading="connectionBusy === 'lens'"
-                @click="beginLensConnect"
+                :loading="connectionBusy === 'farcaster'"
+                @click="disconnect('farcaster')"
+                >Disconnect</UButton
               >
-                Connect Lens
-              </UButton>
-              <p v-if="lensError" role="alert" class="mt-3 text-sm text-red-600">
-                {{ lensError }}
+            </template>
+            <template v-else>
+              <p class="muted mt-4 text-sm">
+                Paste a token or sign with the wallet that owns your FID. Wallet login
+                requests a 1,000-day valid token.
               </p>
-            </article>
-            <article
-              v-if="platform === 'threads'"
-              class="surface flex h-full flex-col p-5"
-            >
-              <div class="flex items-center gap-3">
-                <span
-                  class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              <p class="muted mt-4 text-sm">
+                You can copy it by opening
+                <a href="https://farcaster.xyz/~/debug/admin-token" target="_blank"
+                  >this page</a
                 >
-                  <UIcon name="simple-icons:threads" class="size-5" />
-                </span>
-                <h2 class="font-semibold text-slate-950">Threads</h2>
-              </div>
-              <template v-if="!isConnected('threads')">
-                <p class="muted mt-4 text-sm">
-                  Connect a Meta tester token or a Threads channel through Buffer.
-                </p>
-                <form class="mt-4 space-y-3" @submit.prevent="connectThreads">
-                  <select
-                    v-model="threadsMode"
-                    aria-label="Threads connection method"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="direct">Official Threads API</option>
-                    <option value="buffer">Buffer</option>
-                  </select>
-                  <p v-if="threadsMode === 'direct'" class="muted text-xs">
-                    Add and accept a Threads tester in your Meta app, then generate a
-                    long-lived token in the Threads dashboard. Media posts require
-                    temporary storage.
-                  </p>
-                  <UInput
-                    v-model="threadsCredential"
-                    class="w-full"
-                    :placeholder="
-                      threadsMode === 'direct'
-                        ? 'Long-lived tester token'
-                        : 'Buffer API key'
-                    "
-                    type="password"
-                    autocomplete="new-password"
-                    required
-                  />
-                  <UButton type="submit" block :loading="connectionBusy === 'threads'"
-                    >Connect Threads</UButton
-                  >
-                </form>
-              </template>
-              <template v-else>
-                <p class="muted mt-4 text-sm">
-                  {{
-                    connectionFor("threads")?.metadata.mode === "direct"
-                      ? `Connected as @${
-                          connectionFor("threads")?.metadata.username
-                        } via Threads API`
-                      : "Connected via Buffer. Channels are cached until refreshed."
-                  }}
-                </p>
-                <a
-                  v-if="connectedProfileUrl('threads')"
-                  :href="connectedProfileUrl('threads')"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="mt-2 text-sm text-indigo-600 underline"
-                  >Open Threads profile</a
-                >
-                <select
-                  v-if="connectionFor('threads')?.metadata.mode === 'buffer'"
-                  class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  :value="connectionFor('threads')?.metadata.selectedChannelId"
-                  :disabled="connectionBusy === 'threads'"
-                  aria-label="Select Threads channel"
-                  @change="changeThreadsChannel"
-                >
-                  <option
-                    v-for="channel in connectionFor('threads')?.metadata.channels || []"
-                    :key="channel.id"
-                    :value="channel.id"
-                  >
-                    {{ channel.displayName || channel.name }}
-                  </option>
-                </select>
-                <div class="mt-4 flex gap-2">
-                  <UButton
-                    v-if="connectionFor('threads')?.metadata.mode === 'buffer'"
-                    color="neutral"
-                    variant="outline"
-                    :loading="connectionBusy === 'threads'"
-                    @click="refreshThreadsChannels"
-                    >Refresh channels</UButton
-                  >
-                  <UButton
-                    color="neutral"
-                    variant="outline"
-                    :loading="connectionBusy === 'threads'"
-                    @click="disconnect('threads')"
-                    >Disconnect</UButton
-                  >
-                </div>
-              </template>
-            </article>
-          </div>
-        </div>
+                while you're logged in farcaster.
+              </p>
 
-        <section class="surface mt-6 p-6">
-          <div class="flex items-center gap-3">
-            <span class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
-              <UIcon name="i-lucide-hard-drive" class="size-5" />
-            </span>
-            <h2 class="text-lg font-semibold text-slate-950">Temporary media storage</h2>
-          </div>
-          <p class="muted mt-2 text-sm">
-            Connect one S3-compatible bucket for integrations that need a temporary
-            downloadable URL. Configure a lifecycle rule for the
-            <code>localcrosspost/</code> prefix to expire objects within seven days;
-            disconnecting does not delete existing objects.
-          </p>
-          <template v-if="isConnected('storage')">
-            <p class="mt-4 text-sm">
-              {{ connectionFor("storage")?.metadata.provider?.toUpperCase() }}:
-              {{ connectionFor("storage")?.metadata.bucket }}
-            </p>
-            <UButton
-              class="mt-3"
-              color="neutral"
-              variant="outline"
-              :loading="connectionBusy === 'storage'"
-              @click="disconnect('storage')"
-              >Disconnect storage</UButton
-            >
-          </template>
-          <form
-            v-else
-            class="mt-4 grid gap-3 md:grid-cols-2"
-            @submit.prevent="connectStorage"
-          >
-            <label class="text-sm"
-              >Provider
-              <select
-                v-model="storageForm.provider"
-                class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+              <form class="mt-4 space-y-3" @submit.prevent="connectFarcaster(false)">
+                <UInput
+                  v-model="farcasterToken"
+                  class="w-full"
+                  placeholder="Farcaster token"
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                />
+                <UButton type="submit" block :loading="connectionBusy === 'farcaster'"
+                  >Connect token</UButton
+                >
+              </form>
+              <UButton
+                class="mt-3"
+                block
+                color="neutral"
+                variant="outline"
+                :loading="connectionBusy === 'farcaster'"
+                @click="connectFarcaster(true)"
+                >Connect wallet</UButton
               >
-                <option value="s3">AWS S3</option>
-                <option value="r2">Cloudflare R2</option>
-                <option value="tigris">Tigris</option>
-                <option value="oci">Oracle Cloud (OCI)</option>
-              </select>
-            </label>
-            <label class="text-sm"
-              >S3-compatible HTTPS endpoint<UInput
-                v-model="storageForm.endpoint"
-                class="mt-1 w-full"
-                placeholder="https://account.r2.cloudflarestorage.com"
+            </template>
+          </article>
+          <article v-if="platform === 'bsky'" class="surface flex h-full flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              >
+                <UIcon name="simple-icons:bluesky" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Bluesky</h2>
+            </div>
+            <p class="muted mt-4 text-sm">
+              {{
+                isConnected("bsky")
+                  ? `Connected as @${connectionFor("bsky")?.metadata.handle}`
+                  : "Use a Bluesky app password; your account password is never needed."
+              }}
+            </p>
+            <a
+              v-if="connectedProfileUrl('bsky')"
+              :href="connectedProfileUrl('bsky')"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-2 text-sm text-indigo-600 underline"
+              >Open Bluesky profile</a
+            >
+            <form
+              v-if="!isConnected('bsky')"
+              class="mt-4 space-y-3"
+              @submit.prevent="connectBluesky"
+            >
+              <UInput
+                v-model="blueskyForm.identifier"
+                class="w-full"
+                placeholder="Handle or email"
+                autocomplete="username"
                 required
-            /></label>
-            <label class="text-sm"
-              >Region<UInput
-                v-model="storageForm.region"
-                class="mt-1 w-full"
-                placeholder="auto"
-                required
-            /></label>
-            <label class="text-sm"
-              >Bucket<UInput v-model="storageForm.bucket" class="mt-1 w-full" required
-            /></label>
-            <label class="text-sm"
-              >Access key ID<UInput
-                v-model="storageForm.accessKeyId"
-                class="mt-1 w-full"
-                autocomplete="off"
-                required
-            /></label>
-            <label class="text-sm"
-              >Secret access key<UInput
-                v-model="storageForm.secretAccessKey"
-                class="mt-1 w-full"
+              />
+              <UInput
+                v-model="blueskyForm.appPassword"
+                class="w-full"
+                placeholder="App password"
                 type="password"
                 autocomplete="new-password"
                 required
-            /></label>
-            <UButton type="submit" :loading="connectionBusy === 'storage'"
-              >Connect storage</UButton
+              />
+              <UButton type="submit" block :loading="connectionBusy === 'bsky'"
+                >Connect Bluesky</UButton
+              >
+            </form>
+            <UButton
+              v-else
+              class="mt-4"
+              color="neutral"
+              variant="outline"
+              :loading="connectionBusy === 'bsky'"
+              @click="disconnect('bsky')"
             >
-          </form>
-        </section>
-        </fieldset>
-</section>
+              Disconnect
+            </UButton>
+          </article>
+          <article v-if="platform === 'x'" class="surface flex h-full flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              >
+                <UIcon name="simple-icons:x" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">X via Buffer</h2>
+            </div>
+            <p class="muted mt-4 text-sm">
+              {{
+                isConnected("buffer")
+                  ? "Connected. Channel discovery is cached until you refresh."
+                  : "Connect Buffer with your API key, then choose an X channel."
+              }}
+            </p>
+            <form
+              v-if="!isConnected('buffer')"
+              class="mt-4 space-y-3"
+              @submit.prevent="connectBuffer"
+            >
+              <UInput
+                v-model="bufferApiKey"
+                class="w-full"
+                placeholder="Buffer API key"
+                type="password"
+                autocomplete="new-password"
+                required
+              />
+              <UButton type="submit" block :loading="connectionBusy === 'buffer'"
+                >Connect Buffer</UButton
+              >
+            </form>
+            <div v-else class="mt-4 space-y-3">
+              <select
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                :value="connectionFor('buffer')?.metadata.selectedChannelId"
+                :disabled="connectionBusy === 'buffer'"
+                aria-label="Select X channel"
+                @change="changeBufferChannel"
+              >
+                <option
+                  v-for="channel in connectionFor('buffer')?.metadata.channels || []"
+                  :key="channel.id"
+                  :value="channel.id"
+                >
+                  {{ channel.displayName || channel.name }}
+                </option>
+              </select>
+              <p class="muted text-xs">
+                Cached
+                {{ connectionFor('buffer')?.metadata.channelsCachedAt
+                  ? new Date(connectionFor('buffer')!.metadata.channelsCachedAt!).toLocaleString()
+                  : 'channel list' }}
+              </p>
+              <a
+                v-if="connectedProfileUrl('buffer')"
+                :href="connectedProfileUrl('buffer')"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="block text-sm text-indigo-600 underline"
+                >Open X profile</a
+              >
+              <div class="flex gap-2">
+                <UButton
+                  class="flex-1"
+                  color="neutral"
+                  variant="outline"
+                  :loading="connectionBusy === 'buffer'"
+                  @click="refreshBuffer"
+                  >Refresh channels</UButton
+                >
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  :loading="connectionBusy === 'buffer'"
+                  @click="disconnect('buffer')"
+                  >Disconnect</UButton
+                >
+              </div>
+            </div>
+          </article>
+          <article v-if="platform === 'lens'" class="surface flex h-full flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              >
+                <span class="lens-icon"><img :src="'/lens.svg'" alt="" /></span>
+              </span>
+              <h2 class="font-semibold text-slate-950">Lens</h2>
+            </div>
+            <p class="muted mt-4 flex-1 text-sm">
+              {{
+                isConnected("lens")
+                  ? connectionFor("lens")?.metadata.accountHandle ||
+                    connectionFor("lens")?.metadata.accountName ||
+                    shortAddress(connectionFor("lens")?.metadata.accountAddress)
+                  : "Sign in with your wallet. LocalCrosspost uses Palus's Lens app ID and enables Signless."
+              }}
+            </p>
+            <p v-if="isConnected('lens')" class="muted mt-1 text-xs">
+              {{ shortAddress(connectionFor("lens")?.metadata.accountAddress) }}
+            </p>
+            <a
+              v-if="connectedProfileUrl('lens')"
+              :href="connectedProfileUrl('lens')"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-2 text-sm text-indigo-600 underline"
+              >Open Lens profile</a
+            >
+            <div v-if="isConnected('lens')" class="mt-4">
+              <UButton
+                color="neutral"
+                variant="outline"
+                :loading="connectionBusy === 'lens'"
+                @click="disconnect('lens')"
+              >
+                Disconnect
+              </UButton>
+            </div>
+            <div v-else-if="lensChoices" class="mt-4 space-y-2">
+              <button
+                v-for="account in lensChoices.accounts"
+                :key="account.address"
+                type="button"
+                class="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-indigo-400"
+                :disabled="connectionBusy === 'lens'"
+                @click="connectLensAccount(account)"
+              >
+                <img
+                  v-if="account.avatarUrl"
+                  :src="account.avatarUrl"
+                  alt=""
+                  class="size-9 rounded-full object-cover"
+                />
+                <span
+                  v-else
+                  class="flex size-9 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold"
+                >
+                  {{ (account.handle || account.name || "L").slice(0, 1).toUpperCase() }}
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-semibold text-slate-800">{{
+                    account.handle || account.name || shortAddress(account.address)
+                  }}</span>
+                  <span class="block text-xs text-slate-500">{{
+                    shortAddress(account.address)
+                  }}</span>
+                </span>
+                <UIcon name="i-lucide-arrow-right" class="size-4 text-slate-400" />
+              </button>
+              <UButton
+                class="w-full"
+                color="neutral"
+                variant="outline"
+                :disabled="connectionBusy === 'lens'"
+                @click="lensChoices = undefined"
+              >
+                Cancel
+              </UButton>
+            </div>
+            <UButton
+              v-else
+              class="mt-4"
+              color="neutral"
+              variant="outline"
+              :loading="connectionBusy === 'lens'"
+              @click="beginLensConnect"
+            >
+              Connect Lens
+            </UButton>
+            <p v-if="lensError" role="alert" class="mt-3 text-sm text-red-600">
+              {{ lensError }}
+            </p>
+          </article>
+          <article v-if="platform === 'threads'" class="surface flex h-full flex-col p-5">
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+              >
+                <UIcon name="simple-icons:threads" class="size-5" />
+              </span>
+              <h2 class="font-semibold text-slate-950">Threads</h2>
+            </div>
+            <template v-if="!isConnected('threads')">
+              <p class="muted mt-4 text-sm">
+                Connect a Meta tester token or a Threads channel through Buffer.
+              </p>
+              <form class="mt-4 space-y-3" @submit.prevent="connectThreads">
+                <select
+                  v-model="threadsMode"
+                  aria-label="Threads connection method"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="direct">Official Threads API</option>
+                  <option value="buffer">Buffer</option>
+                </select>
+                <p v-if="threadsMode === 'direct'" class="muted text-xs">
+                  Add and accept a Threads tester in your Meta app, then generate a
+                  long-lived token in the Threads dashboard. Media posts require temporary
+                  storage.
+                </p>
+                <UInput
+                  v-model="threadsCredential"
+                  class="w-full"
+                  :placeholder="
+                    threadsMode === 'direct'
+                      ? 'Long-lived tester token'
+                      : 'Buffer API key'
+                  "
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                />
+                <UButton type="submit" block :loading="connectionBusy === 'threads'"
+                  >Connect Threads</UButton
+                >
+              </form>
+            </template>
+            <template v-else>
+              <p class="muted mt-4 text-sm">
+                {{
+                  connectionFor("threads")?.metadata.mode === "direct"
+                    ? `Connected as @${
+                        connectionFor("threads")?.metadata.username
+                      } via Threads API`
+                    : "Connected via Buffer. Channels are cached until refreshed."
+                }}
+              </p>
+              <a
+                v-if="connectedProfileUrl('threads')"
+                :href="connectedProfileUrl('threads')"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="mt-2 text-sm text-indigo-600 underline"
+                >Open Threads profile</a
+              >
+              <select
+                v-if="connectionFor('threads')?.metadata.mode === 'buffer'"
+                class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                :value="connectionFor('threads')?.metadata.selectedChannelId"
+                :disabled="connectionBusy === 'threads'"
+                aria-label="Select Threads channel"
+                @change="changeThreadsChannel"
+              >
+                <option
+                  v-for="channel in connectionFor('threads')?.metadata.channels || []"
+                  :key="channel.id"
+                  :value="channel.id"
+                >
+                  {{ channel.displayName || channel.name }}
+                </option>
+              </select>
+              <div class="mt-4 flex gap-2">
+                <UButton
+                  v-if="connectionFor('threads')?.metadata.mode === 'buffer'"
+                  color="neutral"
+                  variant="outline"
+                  :loading="connectionBusy === 'threads'"
+                  @click="refreshThreadsChannels"
+                  >Refresh channels</UButton
+                >
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  :loading="connectionBusy === 'threads'"
+                  @click="disconnect('threads')"
+                  >Disconnect</UButton
+                >
+              </div>
+            </template>
+          </article>
+        </div>
+      </div>
+
+      <section class="surface mt-6 p-6">
+        <div class="flex items-center gap-3">
+          <span
+            class="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800"
+          >
+            <UIcon name="i-lucide-hard-drive" class="size-5" />
+          </span>
+          <h2 class="text-lg font-semibold text-slate-950">Temporary media storage</h2>
+        </div>
+        <p class="muted mt-2 text-sm">
+          Connect one S3-compatible bucket for integrations that need a temporary
+          downloadable URL. Configure a lifecycle rule for the
+          <code>localcrosspost/</code> prefix to expire objects within seven days;
+          disconnecting does not delete existing objects.
+        </p>
+        <template v-if="isConnected('storage')">
+          <p class="mt-4 text-sm">
+            {{ connectionFor("storage")?.metadata.provider?.toUpperCase() }}:
+            {{ connectionFor("storage")?.metadata.bucket }}
+          </p>
+          <UButton
+            class="mt-3"
+            color="neutral"
+            variant="outline"
+            :loading="connectionBusy === 'storage'"
+            @click="disconnect('storage')"
+            >Disconnect storage</UButton
+          >
+        </template>
+        <form
+          v-else
+          class="mt-4 grid gap-3 md:grid-cols-2"
+          @submit.prevent="connectStorage"
+        >
+          <label class="text-sm"
+            >Provider
+            <select
+              v-model="storageForm.provider"
+              class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+            >
+              <option value="s3">AWS S3</option>
+              <option value="r2">Cloudflare R2</option>
+              <option value="tigris">Tigris</option>
+              <option value="oci">Oracle Cloud (OCI)</option>
+            </select>
+          </label>
+          <label class="text-sm"
+            >S3-compatible HTTPS endpoint<UInput
+              v-model="storageForm.endpoint"
+              class="mt-1 w-full"
+              placeholder="https://account.r2.cloudflarestorage.com"
+              required
+          /></label>
+          <label class="text-sm"
+            >Region<UInput
+              v-model="storageForm.region"
+              class="mt-1 w-full"
+              placeholder="auto"
+              required
+          /></label>
+          <label class="text-sm"
+            >Bucket<UInput v-model="storageForm.bucket" class="mt-1 w-full" required
+          /></label>
+          <label class="text-sm"
+            >Access key ID<UInput
+              v-model="storageForm.accessKeyId"
+              class="mt-1 w-full"
+              autocomplete="off"
+              required
+          /></label>
+          <label class="text-sm"
+            >Secret access key<UInput
+              v-model="storageForm.secretAccessKey"
+              class="mt-1 w-full"
+              type="password"
+              autocomplete="new-password"
+              required
+          /></label>
+          <UButton type="submit" :loading="connectionBusy === 'storage'"
+            >Connect storage</UButton
+          >
+        </form>
+      </section>
+    </fieldset>
+  </section>
 </template>

@@ -52,8 +52,8 @@
         >
           <h1 class="mb-2 text-2xl font-semibold">Connections</h1>
           <p class="mb-6 text-sm text-stone-400">
-            Connect X, Threads, Bluesky, Mastodon, Farcaster, or Lens. Provider credentials stay on this
-            device.
+            Connect X, Threads, Bluesky, Mastodon, Farcaster, or Lens. Provider
+            credentials stay on this device.
           </p>
           <div v-if="!connectionsReady">
             <p class="mb-3 text-sm text-stone-400">
@@ -64,335 +64,545 @@
             >
           </div>
           <template v-else>
-            <p v-if="orderError" role="alert" class="text-sm text-red-400">{{ orderError }}</p>
+            <p v-if="orderError" role="alert" class="text-sm text-red-400">
+              {{ orderError }}
+            </p>
             <div ref="connectionList">
-            <div v-for="platform in connectionOrder" :key="platform" class="relative">
-            <ConnectionOrderHandle :label="CONNECTION_LABELS[platform]" @keydown="keyboardMove(platform, $event)" />
-            <ion-card v-if="platform === 'mastodon'">
-              <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"><MastodonIcon class="h-6 w-6" />Mastodon</ion-card-title>
-                <ion-card-subtitle>{{ mastodonConnection ? "Connected on this device" : "Connect an instance and account" }}</ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <template v-if="mastodonConnection">
-                  <p class="mb-3">Connected as @{{ mastodonConnection.username }}</p>
-                  <p class="mb-3"><a :href="mastodonConnection.profileUrl" @click.prevent="openProfile(mastodonConnection.profileUrl)">Open Mastodon profile</a></p>
-                  <ion-button expand="block" fill="outline" :disabled="mastodonBusy" @click="disconnectMastodon">Disconnect</ion-button>
-                </template>
-                <template v-else>
-                  <ion-item>
-                    <ion-input v-model="mastodonInstanceUrl" label="Instance URL" label-placement="stacked" type="url" placeholder="https://mastodon.social" :disabled="!!mastodonPending" />
-                  </ion-item>
-                  <template v-if="!mastodonPending">
-                    <form @submit.prevent="connectMastodonToken">
-                      <ion-item class="mb-4"><ion-input v-model="mastodonToken" label="Access token" label-placement="stacked" type="password" autocomplete="off" required /></ion-item>
-                      <ion-button expand="block" type="submit" :disabled="mastodonBusy">Connect token</ion-button>
-                    </form>
-                    <ion-button expand="block" fill="outline" :disabled="mastodonBusy" @click="beginMastodon">Authorize with Mastodon</ion-button>
-                  </template>
-                  <form v-else @submit.prevent="finishMastodon">
-                    <p class="mt-4 text-sm">Authorize the app in your browser and paste the displayed code.</p>
-                    <ion-button fill="clear" @click="openProfile(mastodonPending.authorizationUrl)">Open authorization page</ion-button>
-                    <ion-item class="mb-4"><ion-input v-model="mastodonCode" label="Authorization code" label-placement="stacked" autocomplete="off" required /></ion-item>
-                    <ion-button expand="block" type="submit" :disabled="mastodonBusy">Finish connection</ion-button>
-                    <ion-button expand="block" fill="outline" @click="mastodonPending = null">Cancel</ion-button>
-                  </form>
-                </template>
-              </ion-card-content>
-            </ion-card>
-            <ion-card v-if="platform === 'farcaster'">
-              <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"><FarcasterIcon class="farcaster-monochrome h-6 w-6" />Farcaster</ion-card-title>
-                <ion-card-subtitle>{{ farcasterConnection ? "Connected on this device" : "Connect with a token or your FID wallet" }}</ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <template v-if="farcasterConnection">
-                  <p class="mb-3">Connected as @{{ farcasterConnection.username }}</p>
-                  <p v-if="farcasterProfileUrl" class="mb-3">
-                    <a :href="farcasterProfileUrl" @click.prevent="openProfile(farcasterProfileUrl)">Open Farcaster profile</a>
-                  </p>
-                  <ion-button expand="block" fill="outline" :disabled="farcasterBusy" @click="disconnectFarcaster">Disconnect</ion-button>
-                </template>
-                <template v-else>
-                  <p class="mb-3 text-sm text-stone-400">Paste a token or sign with the wallet that owns your FID. Wallet login requests a 1,000-day token with access to your account, not just posting. Disconnecting here does not revoke it.</p>
-                  <form @submit.prevent="connectFarcaster(false)">
-                    <ion-item class="mb-4">
-                      <ion-input v-model="farcasterToken" label="Farcaster token" label-placement="stacked" type="password" autocomplete="off" required />
-                    </ion-item>
-                    <ion-button expand="block" type="submit" :disabled="farcasterBusy">Connect token</ion-button>
-                  </form>
-                  <ion-button expand="block" fill="outline" :disabled="farcasterBusy" @click="connectFarcaster(true)">Connect wallet</ion-button>
-                </template>
-              </ion-card-content>
-            </ion-card>
-            <ion-card v-if="platform === 'bsky'">
-              <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"
-                  ><img
-                    src="/assets/icon/bluesky.svg"
-                    alt=""
-                    class="platform-icon h-6 w-6"
-                  />Bluesky</ion-card-title
-                >
-                <ion-card-subtitle>
-                  {{
-                    isBskyConnected
-                      ? "Connected on this device"
-                      : "Connect with an app password"
-                  }}
-                </ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <form v-if="!isBskyConnected" @submit.prevent="connectBsky">
-                  <ion-item>
-                    <ion-input
-                      v-model="bskyHandle"
-                      label="Handle"
-                      label-placement="stacked"
-                      placeholder="you.bsky.social"
-                      autocomplete="username"
-                      required
-                    />
-                  </ion-item>
-                  <ion-item class="mb-4">
-                    <ion-input
-                      v-model="bskyAppPassword"
-                      label="App password"
-                      label-placement="stacked"
-                      type="password"
-                      autocomplete="current-password"
-                      required
-                    />
-                  </ion-item>
-                  <ion-button expand="block" :disabled="isConnectingBsky" type="submit">
-                    {{ isConnectingBsky ? "Connecting…" : "Connect Bluesky" }}
-                  </ion-button>
-                </form>
-                <ion-button
-                  v-else
-                  fill="outline"
-                  :disabled="isDisconnectingBsky"
-                  @click="disconnectBsky"
-                >
-                  Disconnect
-                </ion-button>
-                <p v-if="blueskyProfileUrl" class="mt-3">
-                  <a :href="blueskyProfileUrl" @click.prevent="openProfile(blueskyProfileUrl)">Open Bluesky profile</a>
-                </p>
-              </ion-card-content>
-            </ion-card>
-
-            <ion-card v-if="platform === 'lens'">
-              <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"
-                  ><span class="lens-icon-mobile"
-                    ><img src="/assets/icon/lens.svg" alt="" /></span
-                  >Lens</ion-card-title
-                >
-                <ion-card-subtitle>
-                  {{
-                    isLensConnected
-                      ? "Connected account"
-                      : "Connect a wallet to publish to Lens Chain"
-                  }}
-                </ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <div v-if="isLensConnected" class="mb-4 space-y-2">
-                  <div class="min-w-0">
-                    <p class="font-medium">
-                      {{ lensAccount ? lensAccountLabel(lensAccount) : "Lens account" }}
-                    </p>
-                    <p class="text-sm text-stone-400">
-                      {{ shortLensAddress(lensAddress) }}
-                    </p>
-                  </div>
-                  <p v-if="lensProfileUrl" class="mb-3">
-                    <a :href="lensProfileUrl" @click.prevent="openProfile(lensProfileUrl)">Open Lens profile</a>
-                  </p>
-                </div>
-                <p v-if="!isLensConnected" class="mb-4 text-sm text-stone-400">
-                  Connect your wallet, choose a Lens account, and sign in. The wallet
-                  signs the authentication challenge and one-time Signless setup; posts
-                  are then submitted without transaction signatures. WalletConnect is used
-                  when no wallet is injected into the app.
-                </p>
-                <fieldset v-if="lensAccounts.length > 1" class="mb-4 space-y-2">
-                  <legend class="mb-2">Lens account</legend>
-                  <label
-                    v-for="account in lensAccounts"
-                    :key="account.address"
-                    class="flex cursor-pointer items-center gap-3 rounded border p-3"
-                    :class="
-                      selectedLensAccount === account.address
-                        ? 'border-blue-400 bg-stone-800'
-                        : 'border-stone-600'
-                    "
-                  >
-                    <input
-                      v-model="selectedLensAccount"
-                      class="accent-blue-500"
-                      type="radio"
-                      name="lens-account"
-                      :value="account.address"
-                    />
-                    <div
-                      class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-700"
+              <div v-for="platform in connectionOrder" :key="platform" class="relative">
+                <ConnectionOrderHandle
+                  :label="CONNECTION_LABELS[platform]"
+                  @keydown="keyboardMove(platform, $event)"
+                />
+                <ion-card v-if="platform === 'mastodon'">
+                  <ion-card-header>
+                    <ion-card-title class="flex items-center gap-2"
+                      ><MastodonIcon class="h-6 w-6" />Mastodon</ion-card-title
                     >
-                      <img
-                        v-if="account.avatarUrl"
-                        :src="account.avatarUrl"
+                    <ion-card-subtitle>{{
+                      mastodonConnection
+                        ? "Connected on this device"
+                        : "Connect an instance and account"
+                    }}</ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <template v-if="mastodonConnection">
+                      <p class="mb-3">Connected as @{{ mastodonConnection.username }}</p>
+                      <p class="mb-3">
+                        <a
+                          :href="mastodonConnection.profileUrl"
+                          @click.prevent="openProfile(mastodonConnection.profileUrl)"
+                          >Open Mastodon profile</a
+                        >
+                      </p>
+                      <ion-button
+                        expand="block"
+                        fill="outline"
+                        :disabled="mastodonBusy"
+                        @click="disconnectMastodon"
+                        >Disconnect</ion-button
+                      >
+                    </template>
+                    <template v-else>
+                      <ion-item>
+                        <ion-input
+                          v-model="mastodonInstanceUrl"
+                          label="Instance URL"
+                          label-placement="stacked"
+                          type="url"
+                          placeholder="https://mastodon.social"
+                          :disabled="!!mastodonPending"
+                        />
+                      </ion-item>
+                      <template v-if="!mastodonPending">
+                        <form @submit.prevent="connectMastodonToken">
+                          <ion-item class="mb-4"
+                            ><ion-input
+                              v-model="mastodonToken"
+                              label="Access token"
+                              label-placement="stacked"
+                              type="password"
+                              autocomplete="off"
+                              required
+                          /></ion-item>
+                          <ion-button
+                            expand="block"
+                            type="submit"
+                            :disabled="mastodonBusy"
+                            >Connect token</ion-button
+                          >
+                        </form>
+                        <ion-button
+                          expand="block"
+                          fill="outline"
+                          :disabled="mastodonBusy"
+                          @click="beginMastodon"
+                          >Authorize with Mastodon</ion-button
+                        >
+                      </template>
+                      <form v-else @submit.prevent="finishMastodon">
+                        <p class="mt-4 text-sm">
+                          Authorize the app in your browser and paste the displayed code.
+                        </p>
+                        <ion-button
+                          fill="clear"
+                          @click="openProfile(mastodonPending.authorizationUrl)"
+                          >Open authorization page</ion-button
+                        >
+                        <ion-item class="mb-4"
+                          ><ion-input
+                            v-model="mastodonCode"
+                            label="Authorization code"
+                            label-placement="stacked"
+                            autocomplete="off"
+                            required
+                        /></ion-item>
+                        <ion-button expand="block" type="submit" :disabled="mastodonBusy"
+                          >Finish connection</ion-button
+                        >
+                        <ion-button
+                          expand="block"
+                          fill="outline"
+                          @click="mastodonPending = null"
+                          >Cancel</ion-button
+                        >
+                      </form>
+                    </template>
+                  </ion-card-content>
+                </ion-card>
+                <ion-card v-if="platform === 'farcaster'">
+                  <ion-card-header>
+                    <ion-card-title class="flex items-center gap-2"
+                      ><FarcasterIcon
+                        class="farcaster-monochrome h-6 w-6"
+                      />Farcaster</ion-card-title
+                    >
+                    <ion-card-subtitle>{{
+                      farcasterConnection
+                        ? "Connected on this device"
+                        : "Connect with a token or your FID wallet"
+                    }}</ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <template v-if="farcasterConnection">
+                      <p class="mb-3">Connected as @{{ farcasterConnection.username }}</p>
+                      <p v-if="farcasterProfileUrl" class="mb-3">
+                        <a
+                          :href="farcasterProfileUrl"
+                          @click.prevent="openProfile(farcasterProfileUrl)"
+                          >Open Farcaster profile</a
+                        >
+                      </p>
+                      <ion-button
+                        expand="block"
+                        fill="outline"
+                        :disabled="farcasterBusy"
+                        @click="disconnectFarcaster"
+                        >Disconnect</ion-button
+                      >
+                    </template>
+                    <template v-else>
+                      <p class="mb-3 text-sm text-stone-400">
+                        Paste a token or sign with the wallet that owns your FID. Wallet
+                        login requests a 1,000-day valid token.
+                      </p>
+                      <p class="mb-3 text-sm text-stone-400">
+                        Yoou can copy it by opening
+                        <a
+                          href="https://farcaster.xyz/~/debug/admin-token"
+                          target="_blank"
+                          >this page</a
+                        >
+                        while you're logged in farcaster.
+                      </p>
+                      <form @submit.prevent="connectFarcaster(false)">
+                        <ion-item class="mb-4">
+                          <ion-input
+                            v-model="farcasterToken"
+                            label="Farcaster token"
+                            label-placement="stacked"
+                            type="password"
+                            autocomplete="off"
+                            required
+                          />
+                        </ion-item>
+                        <ion-button expand="block" type="submit" :disabled="farcasterBusy"
+                          >Connect token</ion-button
+                        >
+                      </form>
+                      <ion-button
+                        expand="block"
+                        fill="outline"
+                        :disabled="farcasterBusy"
+                        @click="connectFarcaster(true)"
+                        >Connect wallet</ion-button
+                      >
+                    </template>
+                  </ion-card-content>
+                </ion-card>
+                <ion-card v-if="platform === 'bsky'">
+                  <ion-card-header>
+                    <ion-card-title class="flex items-center gap-2"
+                      ><img
+                        src="/assets/icon/bluesky.svg"
                         alt=""
-                        class="h-full w-full object-cover"
-                        @error="clearLensAvatar(account)"
-                      />
-                      <span v-else>{{ lensAccountInitial(account) }}</span>
-                    </div>
-                    <div class="min-w-0">
-                      <p class="truncate font-medium">{{ lensAccountLabel(account) }}</p>
-                      <p class="text-sm text-stone-400">
-                        {{ shortLensAddress(account.address) }}
+                        class="platform-icon h-6 w-6"
+                      />Bluesky</ion-card-title
+                    >
+                    <ion-card-subtitle>
+                      {{
+                        isBskyConnected
+                          ? "Connected on this device"
+                          : "Connect with an app password"
+                      }}
+                    </ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <form v-if="!isBskyConnected" @submit.prevent="connectBsky">
+                      <ion-item>
+                        <ion-input
+                          v-model="bskyHandle"
+                          label="Handle"
+                          label-placement="stacked"
+                          placeholder="you.bsky.social"
+                          autocomplete="username"
+                          required
+                        />
+                      </ion-item>
+                      <ion-item class="mb-4">
+                        <ion-input
+                          v-model="bskyAppPassword"
+                          label="App password"
+                          label-placement="stacked"
+                          type="password"
+                          autocomplete="current-password"
+                          required
+                        />
+                      </ion-item>
+                      <ion-button
+                        expand="block"
+                        :disabled="isConnectingBsky"
+                        type="submit"
+                      >
+                        {{ isConnectingBsky ? "Connecting…" : "Connect Bluesky" }}
+                      </ion-button>
+                    </form>
+                    <ion-button
+                      v-else
+                      fill="outline"
+                      :disabled="isDisconnectingBsky"
+                      @click="disconnectBsky"
+                    >
+                      Disconnect
+                    </ion-button>
+                    <p v-if="blueskyProfileUrl" class="mt-3">
+                      <a
+                        :href="blueskyProfileUrl"
+                        @click.prevent="openProfile(blueskyProfileUrl)"
+                        >Open Bluesky profile</a
+                      >
+                    </p>
+                  </ion-card-content>
+                </ion-card>
+
+                <ion-card v-if="platform === 'lens'">
+                  <ion-card-header>
+                    <ion-card-title class="flex items-center gap-2"
+                      ><span class="lens-icon-mobile"
+                        ><img src="/assets/icon/lens.svg" alt="" /></span
+                      >Lens</ion-card-title
+                    >
+                    <ion-card-subtitle>
+                      {{
+                        isLensConnected
+                          ? "Connected account"
+                          : "Connect a wallet to publish to Lens Chain"
+                      }}
+                    </ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <div v-if="isLensConnected" class="mb-4 space-y-2">
+                      <div class="min-w-0">
+                        <p class="font-medium">
+                          {{
+                            lensAccount ? lensAccountLabel(lensAccount) : "Lens account"
+                          }}
+                        </p>
+                        <p class="text-sm text-stone-400">
+                          {{ shortLensAddress(lensAddress) }}
+                        </p>
+                      </div>
+                      <p v-if="lensProfileUrl" class="mb-3">
+                        <a
+                          :href="lensProfileUrl"
+                          @click.prevent="openProfile(lensProfileUrl)"
+                          >Open Lens profile</a
+                        >
                       </p>
                     </div>
-                  </label>
-                </fieldset>
-                <ion-button
-                  :fill="isLensConnected ? 'outline' : 'solid'"
-                  expand="block"
-                  :disabled="isConnectingLens || isDisconnectingLens"
-                  @click="
-                    isLensConnected ? disconnectLensAccount() : connectLensAccount()
-                  "
-                >
-                  {{
-                    isConnectingLens
-                      ? "Connecting…"
-                      : isDisconnectingLens
-                      ? "Disconnecting…"
-                      : isLensConnected
-                      ? "Disconnect"
-                      : lensAccounts.length
-                      ? "Sign in to Lens"
-                      : "Connect Lens wallet"
-                  }}
-                </ion-button>
-              </ion-card-content>
-            </ion-card>
-
-            <ion-card v-if="platform === 'x'">
-              <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"
-                  ><img src="/assets/icon/x.svg" alt="" class="platform-icon h-6 w-6" />X via
-                  Buffer</ion-card-title
-                >
-                <ion-card-subtitle>
-                  {{
-                    isXConnected
-                      ? "Connected on this device"
-                      : "Connect an X channel using your Buffer API key"
-                  }}
-                </ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <form v-if="!isXConnected" @submit.prevent="connectX">
-                  <ion-item class="mb-4">
-                    <ion-input
-                      v-model="bufferApiKey"
-                      label="Buffer API key"
-                      label-placement="stacked"
-                      type="password"
-                      autocomplete="off"
-                      required
-                    />
-                  </ion-item>
-                  <ion-button expand="block" :disabled="isConnectingBuffer" type="submit">
-                    {{ isConnectingBuffer ? "Connecting…" : "Connect X" }}
-                  </ion-button>
-                </form>
-                <template v-else>
-                  <ion-item class="mb-4">
-                    <ion-select
-                      v-model="selectedBufferChannelId"
-                      label="X channel"
-                      label-placement="stacked"
-                      @ion-change="changeBufferChannel"
-                    >
-                      <ion-select-option
-                        v-for="channel in bufferConnection?.channels ?? []"
-                        :key="channel.id"
-                        :value="channel.id"
+                    <p v-if="!isLensConnected" class="mb-4 text-sm text-stone-400">
+                      Connect your wallet, choose a Lens account, and sign in. The wallet
+                      signs the authentication challenge and one-time Signless setup;
+                      posts are then submitted without transaction signatures.
+                      WalletConnect is used when no wallet is injected into the app.
+                    </p>
+                    <fieldset v-if="lensAccounts.length > 1" class="mb-4 space-y-2">
+                      <legend class="mb-2">Lens account</legend>
+                      <label
+                        v-for="account in lensAccounts"
+                        :key="account.address"
+                        class="flex cursor-pointer items-center gap-3 rounded border p-3"
+                        :class="
+                          selectedLensAccount === account.address
+                            ? 'border-blue-400 bg-stone-800'
+                            : 'border-stone-600'
+                        "
                       >
-                        {{ channel.displayName || channel.name }}
-                      </ion-select-option>
-                    </ion-select>
-                  </ion-item>
-                  <p v-if="xProfileUrl" class="mb-3">
-                    <a :href="xProfileUrl" @click.prevent="openProfile(xProfileUrl)">Open X profile</a>
-                  </p>
-                  <ion-button
-                    class="mb-2"
-                    expand="block"
-                    fill="outline"
-                    :disabled="isRefreshingBuffer"
-                    @click="refreshBufferChannelsList"
-                  >
-                    {{ isRefreshingBuffer ? "Refreshing…" : "Refresh channels" }}
-                  </ion-button>
-                  <ion-button expand="block" fill="outline" @click="disconnectX">
-                    Disconnect
-                  </ion-button>
-                </template>
-                <p class="mt-4 text-xs text-stone-400">
-                  Your API key and selected X channel are stored on this device. Android
-                  uses native HTTPS directly to Buffer; browser requests use the CORS
-                  relay, which does not store the key. Media uploads to X use native HTTPS
-                  on Android.
-                </p>
-              </ion-card-content>
-            </ion-card>
+                        <input
+                          v-model="selectedLensAccount"
+                          class="accent-blue-500"
+                          type="radio"
+                          name="lens-account"
+                          :value="account.address"
+                        />
+                        <div
+                          class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-700"
+                        >
+                          <img
+                            v-if="account.avatarUrl"
+                            :src="account.avatarUrl"
+                            alt=""
+                            class="h-full w-full object-cover"
+                            @error="clearLensAvatar(account)"
+                          />
+                          <span v-else>{{ lensAccountInitial(account) }}</span>
+                        </div>
+                        <div class="min-w-0">
+                          <p class="truncate font-medium">
+                            {{ lensAccountLabel(account) }}
+                          </p>
+                          <p class="text-sm text-stone-400">
+                            {{ shortLensAddress(account.address) }}
+                          </p>
+                        </div>
+                      </label>
+                    </fieldset>
+                    <ion-button
+                      :fill="isLensConnected ? 'outline' : 'solid'"
+                      expand="block"
+                      :disabled="isConnectingLens || isDisconnectingLens"
+                      @click="
+                        isLensConnected ? disconnectLensAccount() : connectLensAccount()
+                      "
+                    >
+                      {{
+                        isConnectingLens
+                          ? "Connecting…"
+                          : isDisconnectingLens
+                          ? "Disconnecting…"
+                          : isLensConnected
+                          ? "Disconnect"
+                          : lensAccounts.length
+                          ? "Sign in to Lens"
+                          : "Connect Lens wallet"
+                      }}
+                    </ion-button>
+                  </ion-card-content>
+                </ion-card>
 
-            <ion-card v-if="platform === 'threads'">
-              <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"><img src="/assets/icon/threads.svg" alt="" class="platform-icon h-6 w-6" />Threads</ion-card-title>
-                <ion-card-subtitle>{{ threadsConnection ? "Connected on this device" : "Connect with a tester token or Buffer" }}</ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <form v-if="!threadsConnection" @submit.prevent="connectThreads">
-                  <ion-item>
-                    <ion-select v-model="threadsMode" label="Connection method" label-placement="stacked">
-                      <ion-select-option value="direct">Official Threads API</ion-select-option>
-                      <ion-select-option value="buffer">Buffer</ion-select-option>
-                    </ion-select>
-                  </ion-item>
-                  <p v-if="threadsMode === 'direct'" class="my-3 text-sm text-stone-400">Add and accept a Threads tester in your Meta app, then generate a long-lived token in the Threads dashboard. Media posts require temporary storage.</p>
-                  <ion-item class="mb-4">
-                    <ion-input v-model="threadsCredential" :label="threadsMode === 'direct' ? 'Long-lived tester token' : 'Buffer API key'" label-placement="stacked" type="password" autocomplete="off" required />
-                  </ion-item>
-                  <ion-button expand="block" type="submit" :disabled="threadsBusy">{{ threadsBusy ? "Connecting…" : "Connect Threads" }}</ion-button>
-                </form>
-                <template v-else>
-                  <p v-if="threadsConnection.mode === 'direct'" class="mb-3 text-sm">Connected as @{{ threadsConnection.session.username }} via Threads API</p>
-                  <template v-else>
-                    <ion-item class="mb-3">
-                      <ion-select :value="threadsConnection.buffer.selectedChannelId" label="Threads channel" label-placement="stacked" @ion-change="changeThreadsChannel">
-                        <ion-select-option v-for="channel in threadsConnection.buffer.channels" :key="channel.id" :value="channel.id">{{ channel.displayName || channel.name }}</ion-select-option>
-                      </ion-select>
-                    </ion-item>
-                    <ion-button class="mb-2" expand="block" fill="outline" :disabled="threadsBusy" @click="refreshThreadsChannelList">Refresh channels</ion-button>
-                  </template>
-                  <p v-if="threadsProfileUrl" class="mb-3">
-                    <a :href="threadsProfileUrl" @click.prevent="openProfile(threadsProfileUrl)">Open Threads profile</a>
-                  </p>
-                  <ion-button expand="block" fill="outline" :disabled="threadsBusy" @click="disconnectThreads">Disconnect</ion-button>
-                </template>
-              </ion-card-content>
-            </ion-card>
-            </div>
+                <ion-card v-if="platform === 'x'">
+                  <ion-card-header>
+                    <ion-card-title class="flex items-center gap-2"
+                      ><img
+                        src="/assets/icon/x.svg"
+                        alt=""
+                        class="platform-icon h-6 w-6"
+                      />X via Buffer</ion-card-title
+                    >
+                    <ion-card-subtitle>
+                      {{
+                        isXConnected
+                          ? "Connected on this device"
+                          : "Connect an X channel using your Buffer API key"
+                      }}
+                    </ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <form v-if="!isXConnected" @submit.prevent="connectX">
+                      <ion-item class="mb-4">
+                        <ion-input
+                          v-model="bufferApiKey"
+                          label="Buffer API key"
+                          label-placement="stacked"
+                          type="password"
+                          autocomplete="off"
+                          required
+                        />
+                      </ion-item>
+                      <ion-button
+                        expand="block"
+                        :disabled="isConnectingBuffer"
+                        type="submit"
+                      >
+                        {{ isConnectingBuffer ? "Connecting…" : "Connect X" }}
+                      </ion-button>
+                    </form>
+                    <template v-else>
+                      <ion-item class="mb-4">
+                        <ion-select
+                          v-model="selectedBufferChannelId"
+                          label="X channel"
+                          label-placement="stacked"
+                          @ion-change="changeBufferChannel"
+                        >
+                          <ion-select-option
+                            v-for="channel in bufferConnection?.channels ?? []"
+                            :key="channel.id"
+                            :value="channel.id"
+                          >
+                            {{ channel.displayName || channel.name }}
+                          </ion-select-option>
+                        </ion-select>
+                      </ion-item>
+                      <p v-if="xProfileUrl" class="mb-3">
+                        <a :href="xProfileUrl" @click.prevent="openProfile(xProfileUrl)"
+                          >Open X profile</a
+                        >
+                      </p>
+                      <ion-button
+                        class="mb-2"
+                        expand="block"
+                        fill="outline"
+                        :disabled="isRefreshingBuffer"
+                        @click="refreshBufferChannelsList"
+                      >
+                        {{ isRefreshingBuffer ? "Refreshing…" : "Refresh channels" }}
+                      </ion-button>
+                      <ion-button expand="block" fill="outline" @click="disconnectX">
+                        Disconnect
+                      </ion-button>
+                    </template>
+                    <p class="mt-4 text-xs text-stone-400">
+                      Your API key and selected X channel are stored on this device.
+                      Android uses native HTTPS directly to Buffer; browser requests use
+                      the CORS relay, which does not store the key. Media uploads to X use
+                      native HTTPS on Android.
+                    </p>
+                  </ion-card-content>
+                </ion-card>
+
+                <ion-card v-if="platform === 'threads'">
+                  <ion-card-header>
+                    <ion-card-title class="flex items-center gap-2"
+                      ><img
+                        src="/assets/icon/threads.svg"
+                        alt=""
+                        class="platform-icon h-6 w-6"
+                      />Threads</ion-card-title
+                    >
+                    <ion-card-subtitle>{{
+                      threadsConnection
+                        ? "Connected on this device"
+                        : "Connect with a tester token or Buffer"
+                    }}</ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <form v-if="!threadsConnection" @submit.prevent="connectThreads">
+                      <ion-item>
+                        <ion-select
+                          v-model="threadsMode"
+                          label="Connection method"
+                          label-placement="stacked"
+                        >
+                          <ion-select-option value="direct"
+                            >Official Threads API</ion-select-option
+                          >
+                          <ion-select-option value="buffer">Buffer</ion-select-option>
+                        </ion-select>
+                      </ion-item>
+                      <p
+                        v-if="threadsMode === 'direct'"
+                        class="my-3 text-sm text-stone-400"
+                      >
+                        Add and accept a Threads tester in your Meta app, then generate a
+                        long-lived token in the Threads dashboard. Media posts require
+                        temporary storage.
+                      </p>
+                      <ion-item class="mb-4">
+                        <ion-input
+                          v-model="threadsCredential"
+                          :label="
+                            threadsMode === 'direct'
+                              ? 'Long-lived tester token'
+                              : 'Buffer API key'
+                          "
+                          label-placement="stacked"
+                          type="password"
+                          autocomplete="off"
+                          required
+                        />
+                      </ion-item>
+                      <ion-button expand="block" type="submit" :disabled="threadsBusy">{{
+                        threadsBusy ? "Connecting…" : "Connect Threads"
+                      }}</ion-button>
+                    </form>
+                    <template v-else>
+                      <p v-if="threadsConnection.mode === 'direct'" class="mb-3 text-sm">
+                        Connected as @{{ threadsConnection.session.username }} via Threads
+                        API
+                      </p>
+                      <template v-else>
+                        <ion-item class="mb-3">
+                          <ion-select
+                            :value="threadsConnection.buffer.selectedChannelId"
+                            label="Threads channel"
+                            label-placement="stacked"
+                            @ion-change="changeThreadsChannel"
+                          >
+                            <ion-select-option
+                              v-for="channel in threadsConnection.buffer.channels"
+                              :key="channel.id"
+                              :value="channel.id"
+                              >{{
+                                channel.displayName || channel.name
+                              }}</ion-select-option
+                            >
+                          </ion-select>
+                        </ion-item>
+                        <ion-button
+                          class="mb-2"
+                          expand="block"
+                          fill="outline"
+                          :disabled="threadsBusy"
+                          @click="refreshThreadsChannelList"
+                          >Refresh channels</ion-button
+                        >
+                      </template>
+                      <p v-if="threadsProfileUrl" class="mb-3">
+                        <a
+                          :href="threadsProfileUrl"
+                          @click.prevent="openProfile(threadsProfileUrl)"
+                          >Open Threads profile</a
+                        >
+                      </p>
+                      <ion-button
+                        expand="block"
+                        fill="outline"
+                        :disabled="threadsBusy"
+                        @click="disconnectThreads"
+                        >Disconnect</ion-button
+                      >
+                    </template>
+                  </ion-card-content>
+                </ion-card>
+              </div>
             </div>
 
             <ion-card>
               <ion-card-header>
-                <ion-card-title class="flex items-center gap-2"><ion-icon :icon="serverOutline" aria-hidden="true" />Temporary media storage</ion-card-title>
+                <ion-card-title class="flex items-center gap-2"
+                  ><ion-icon :icon="serverOutline" aria-hidden="true" />Temporary media
+                  storage</ion-card-title
+                >
                 <ion-card-subtitle
                   >One S3-compatible provider per device</ion-card-subtitle
                 >
@@ -489,39 +699,63 @@
         >
           <h1 class="mb-2 text-2xl font-semibold">Import from self-hosted</h1>
           <p class="mb-4 text-sm text-stone-400">
-            Connect over HTTPS to copy your saved connections to this device.
-            Connections from the instance overwrite conflicting local connections;
-            other local connections are kept. Only use an instance you trust.
-            Some providers rotate session tokens, so you may need to reconnect
-            on one device later.
+            Connect over HTTPS to copy your saved connections to this device. Connections
+            from the instance overwrite conflicting local connections; other local
+            connections are kept. Only use an instance you trust. Some providers rotate
+            session tokens, so you may need to reconnect on one device later.
           </p>
           <form @submit.prevent="importConnections">
             <ion-item>
-              <ion-input v-model="importUrl" label="Instance URL" label-placement="stacked" type="url" placeholder="https://crosspost.example.com" required />
+              <ion-input
+                v-model="importUrl"
+                label="Instance URL"
+                label-placement="stacked"
+                type="url"
+                placeholder="https://crosspost.example.com"
+                required
+              />
             </ion-item>
             <ion-item>
-              <ion-input v-model="importUsername" label="Username" label-placement="stacked" autocomplete="username" required />
+              <ion-input
+                v-model="importUsername"
+                label="Username"
+                label-placement="stacked"
+                autocomplete="username"
+                required
+              />
             </ion-item>
             <ion-item class="mb-4">
-              <ion-input v-model="importPassword" label="Password" label-placement="stacked" type="password" autocomplete="current-password" required />
+              <ion-input
+                v-model="importPassword"
+                label="Password"
+                label-placement="stacked"
+                type="password"
+                autocomplete="current-password"
+                required
+              />
             </ion-item>
             <ion-button expand="block" type="submit" :disabled="importBusy">
               {{ importBusy ? "Importing…" : "Import connections" }}
             </ion-button>
           </form>
         </section>
-        <section
-          v-show="activeTab === 'settings'"
-          aria-label="Settings"
-        >
+        <section v-show="activeTab === 'settings'" aria-label="Settings">
           <h1 class="mb-4 text-2xl font-semibold">Settings</h1>
           <label class="mb-5 flex items-center justify-between gap-4">
             <span>Remember selected posting platforms</span>
-            <input type="checkbox" :checked="rememberPlatforms" @change="setRememberPlatforms(($event.target as HTMLInputElement).checked)" />
+            <input
+              type="checkbox"
+              :checked="rememberPlatforms"
+              @change="setRememberPlatforms(($event.target as HTMLInputElement).checked)"
+            />
           </label>
           <label class="block">
             <span class="mb-2 block">Theme</span>
-            <select class="theme-select w-full rounded border p-3" :value="theme" @change="changeTheme">
+            <select
+              class="theme-select w-full rounded border p-3"
+              :value="theme"
+              @change="changeTheme"
+            >
               <option value="system">System</option>
               <option value="light">Light</option>
               <option value="dark">Dark</option>
@@ -1111,15 +1345,21 @@ const openComposer = () => {
 </script>
 
 <style scoped>
-.page-content { --padding-top: 0px; }
+.page-content {
+  --padding-top: 0px;
+}
 .theme-select {
   background: var(--ion-item-background, var(--ion-background-color));
   color: var(--ion-text-color);
   border-color: var(--ion-color-step-300);
 }
 .page-content .text-stone-400,
-.page-content .text-stone-300 { color: var(--app-muted-color); }
-.platform-icon { filter: var(--app-platform-icon-filter); }
+.page-content .text-stone-300 {
+  color: var(--app-muted-color);
+}
+.platform-icon {
+  filter: var(--app-platform-icon-filter);
+}
 :deep(.farcaster-monochrome circle) {
   display: none;
 }
@@ -1137,7 +1377,9 @@ const openComposer = () => {
   width: 80px;
   max-width: none;
 }
-.lens-icon-mobile img { filter: var(--app-lens-icon-filter); }
+.lens-icon-mobile img {
+  filter: var(--app-lens-icon-filter);
+}
 .mobile-tabs {
   display: flex;
   padding-bottom: var(--ion-safe-area-bottom, 0);
