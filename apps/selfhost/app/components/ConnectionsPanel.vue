@@ -544,7 +544,10 @@ const shortAddress = (address?: string) =>
               </p>
               <p class="muted mt-4 text-sm">
                 You can copy it by opening
-                <a href="https://farcaster.xyz/~/debug/admin-token" target="_blank"
+                <a
+                  href="https://farcaster.xyz/~/debug/admin-token"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   >this page</a
                 >
                 while you're logged into Farcaster.
