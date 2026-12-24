@@ -1,6 +1,7 @@
 # Specifies intentionally untracked files to ignore when using Git
 # http://git-scm.com/docs/gitignore
 
+# Editor & OS files
 *~
 *.sw[mnpcod]
 .tmp
@@ -10,23 +11,54 @@
 *.sublime-workspace
 .DS_Store
 Thumbs.db
-UserInterfaceState.xcuserstate
 $RECYCLE.BIN/
+/.idea
+/.vscode/*
+!/.vscode/extensions.json
 
+# Logs
 *.log
 log.txt
 npm-debug.log*
 
-/.idea
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# Build outputs & caches
+/coverage
+/dist
+/node_modules
+/www
+/.vite
 /.ionic
 /.sass-cache
 /.sourcemaps
 /.versions
-/.vscode/*
-!/.vscode/extensions.json
-/coverage
-/dist
-/node_modules
+*.tsbuildinfo
+
+# Capacitor & Android build artifacts
 /platforms
 /plugins
-/www
+/android/app/debug/
+/android/app/release/
+/android/app/build/
+/android/build/
+/android/.gradle/
+/android/local.properties
+/android/app/src/main/assets/public/
+/android/app/src/main/assets/capacitor.config.json
+/android/app/src/main/assets/capacitor.plugins.json
+/android/app/src/main/res/xml/config.xml
+
+# Android Studio .idea state
+/android/.idea/*
+!/android/.idea/compiler.xml
+!/android/.idea/jarRepositories.xml
+!/android/.idea/migrations.xml
+!/android/.idea/misc.xml
+!/android/.idea/.gitignore
+!/android/.idea/.name
