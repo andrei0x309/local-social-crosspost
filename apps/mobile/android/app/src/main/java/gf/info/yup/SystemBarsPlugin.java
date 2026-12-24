@@ -1,6 +1,8 @@
 package gf.info.yup;
 
 import android.graphics.Color;
+import android.os.Build;
+import android.view.View;
 import android.view.Window;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.Plugin;
@@ -19,9 +21,18 @@ public class SystemBarsPlugin extends Plugin {
         }
         getActivity().runOnUiThread(() -> {
             Window window = getActivity().getWindow();
-            window.setStatusBarColor(dark ? Color.rgb(24, 24, 27) : Color.WHITE);
-            new WindowInsetsControllerCompat(window, window.getDecorView())
-                    .setAppearanceLightStatusBars(!dark);
+            View decorView = window.getDecorView();
+            int barColor = dark ? Color.rgb(24, 24, 27) : Color.WHITE;
+
+            decorView.setBackgroundColor(barColor);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.setStatusBarColor(barColor);
+                window.setNavigationBarColor(barColor);
+            }
+
+            WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(window, decorView);
+            controller.setAppearanceLightStatusBars(!dark);
+            controller.setAppearanceLightNavigationBars(!dark);
             call.resolve();
         });
     }
