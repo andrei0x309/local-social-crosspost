@@ -1181,6 +1181,7 @@ const connectStorage = async () => {
   try {
     await connectStoredStorage({ ...storageForm });
     storageConnection.value = await getStoredStorageConnection() ?? null;
+    storageUnreadable.value = false;
     storageForm.accessKeyId = "";
     storageForm.secretAccessKey = "";
     showToast("Connected temporary storage.");

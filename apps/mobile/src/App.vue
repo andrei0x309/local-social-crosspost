@@ -41,7 +41,11 @@ import { ref, onBeforeMount } from "vue";
 import { SendIntent } from "send-intent";
 import { arrowDownOutline, addCircleOutline } from "ionicons/icons";
 import { isAndroid } from "@/utils/capacitor";
-import { restoreLocalPostingConnections } from "shared/src/utils/requests/bsky";
+import {
+  LOCAL_POSTING_PLATFORMS,
+  restoreLocalPostingConnections,
+} from "shared/src/utils/requests/bsky";
+import { mobilePreferences } from "@/utils/preferences";
 import AlertStack from "components/functional/alertStack.vue";
 import { setAlertStack, useAlertStack } from "@/store/alert-store";
 import { App } from "@capacitor/app";
@@ -91,32 +95,35 @@ const presentActionSheet = async (url: string) => {
   await actionSheet.present();
 
   const res = await actionSheet.onDidDismiss();
-  if (res?.data?.action) {
-    switch (res.data.action) {
-      case "newPost": {
-        try {
-          await restoreLocalPostingConnections(store);
-        } catch (error) {
-          console.error("Could not read saved connections", error);
-          openToast("Could not read saved connections. Open the app and try again.");
-          SendIntent.finish();
-          return;
-        }
-        if (!store.userData.connected?.bsky) {
-          openToast("Connect Bluesky before sharing links.");
-          SendIntent.finish();
-          return;
-        }
-        await openPostModal({
-          state: store,
-          shareLink: url,
-        });
-        await new Promise((resolve) => {
-          promisePostResolved.value = resolve;
-        });
-        break;
-      }
+  if (res?.data?.action === "newPost") {
+    try {
+      await restoreLocalPostingConnections(store);
+    } catch (error) {
+      console.error("Could not read saved connections", error);
+      openToast("Could not read saved connections. Open the app and try again.");
+      SendIntent.finish();
+      return;
     }
+
+    const hasAnyConnection = LOCAL_POSTING_PLATFORMS.some(
+      (platform) => store.userData.connected?.[platform]
+    );
+    if (!hasAnyConnection) {
+      openToast("Connect a platform before sharing links.");
+      SendIntent.finish();
+      return;
+    }
+
+    openPostModal({
+      state: store,
+      shareLink: url,
+      platforms: mobilePreferences.rememberPlatforms.value
+        ? mobilePreferences.selectedPlatforms.value
+        : LOCAL_POSTING_PLATFORMS,
+    });
+    await new Promise((resolve) => {
+      promisePostResolved.value = resolve;
+    });
   }
   SendIntent.finish();
 };

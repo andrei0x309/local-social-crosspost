@@ -1,6 +1,10 @@
 <template>
   <div>
-    <ion-modal :is-open="openPostModal" :can-dismiss="!isSendPost" @didDismiss="sendClose">
+    <ion-modal
+      :is-open="openPostModal"
+      :can-dismiss="!isSendPost"
+      @didDismiss="sendClose"
+    >
       <ion-header>
         <ion-toolbar>
           <ion-title>{{ localReplyTo ? "Reply" : "Create post" }}</ion-title>
@@ -19,9 +23,7 @@
       <ion-content class="ion-padding">
         <section class="body-font relative">
           <div class="container cross-post px-1 py-2 mx-auto flex">
-            <div
-              class="composer-card rounded-lg p-4 flex flex-col w-full relative"
-            >
+            <div class="composer-card rounded-lg p-4 flex flex-col w-full relative">
               <div>
                 <fieldset v-if="userPlatforms.length" class="platform-grid mb-4">
                   <legend class="mb-2 text-sm">Post to</legend>
@@ -40,11 +42,11 @@
                 </fieldset>
                 <details class="composer-help mb-3 text-xs">
                   <summary>Media and posting limits</summary>
-                  Posts are sent from this device. X posts use the selected Buffer channel.
-                  Threads API media requires temporary storage. Threads accepts JPEG/PNG
-                  up to 8 MB and MP4/MOV up to 100 MB, and can take several minutes.
-                  Farcaster accepts up to two images or videos.
-                  Bluesky and Lens accept images only.
+                  Posts are sent from this device. X posts use the selected Buffer
+                  channel. Threads API media requires temporary storage. Threads accepts
+                  JPEG/PNG up to 8 MB and MP4/MOV up to 100 MB, and can take several
+                  minutes. Farcaster accepts up to two images or videos. Bluesky and Lens
+                  accept images only.
                 </details>
                 <div class="relative mb-4">
                   <Alert
@@ -57,21 +59,41 @@
                     :timeout="36000"
                   />
                 </div>
-                <div v-if="postingResults.length" class="mb-4 space-y-2" aria-live="polite">
-                  <p v-for="result in postingResults" :key="result.platform" class="text-sm">
-                    {{ result.state === 'pending' ? `Posting to ${platformName(result.platform)}…`
-                      : result.state === 'success' ? `Post succeeded on ${platformName(result.platform)}.`
-                      : `Post failed on ${platformName(result.platform)}: ${result.message}` }}
+                <div
+                  v-if="postingResults.length"
+                  class="mb-4 space-y-2"
+                  aria-live="polite"
+                >
+                  <p
+                    v-for="result in postingResults"
+                    :key="result.platform"
+                    class="text-sm"
+                  >
+                    {{
+                      result.state === "pending"
+                        ? `Posting to ${platformName(result.platform)}…`
+                        : result.state === "success"
+                        ? `Post succeeded on ${platformName(result.platform)}.`
+                        : `Post failed on ${platformName(result.platform)}: ${
+                            result.message
+                          }`
+                    }}
                   </p>
-                  <p v-if="hasPartialResults" class="text-xs">Only failed platforms will be retried. Check the platform first if the result was uncertain.</p>
-                  <button v-if="hasPartialResults && !isSendPost" type="button" class="underline" @click="postingResults = []">Start a new post</button>
+                  <p v-if="hasPartialResults" class="text-xs">
+                    Only failed platforms will be retried. Check the platform first if the
+                    result was uncertain.
+                  </p>
+                  <button
+                    v-if="hasPartialResults && !isSendPost"
+                    type="button"
+                    class="underline"
+                    @click="postingResults = []"
+                  >
+                    Start a new post
+                  </button>
                 </div>
                 <div v-for="(post, index) in posts" :key="index">
-                  <label
-                    :for="`post${index}`"
-                    class="leading-7 text-sm"
-                    >Content</label
-                  >
+                  <label :for="`post${index}`" class="leading-7 text-sm">Content</label>
                   <pre
                     :id="`post${index}`"
                     editable
@@ -96,8 +118,18 @@
                       :key="image.id"
                       class="flex flex-col items-center"
                     >
-                      <video v-if="image.isVideo" :src="image.img" class="max-w-20 max-h-20 mx-2" controls />
-                      <img v-else :src="image.img" alt="" class="max-w-20 max-h-20 mx-2" />
+                      <video
+                        v-if="image.isVideo"
+                        :src="image.img"
+                        class="max-w-20 max-h-20 mx-2"
+                        controls
+                      />
+                      <img
+                        v-else
+                        :src="image.img"
+                        alt=""
+                        class="max-w-20 max-h-20 mx-2"
+                      />
                       <button
                         class="bg-rose-700 border-0 p-1 mx-auto my-2 focus:outline-none hover:bg-rose-900 rounded text-[0.8rem]"
                         :disabled="isSendPost"
@@ -133,26 +165,75 @@
                   </div>
                 </div>
                 <div v-if="postPlatforms.length" class="my-4 space-y-3">
-                  <p class="text-xs text-gray-500">Optionally customize a copy for each platform. Later changes to the common post do not change customized copies.</p>
-                  <div v-for="platform in postPlatforms" :key="platform" class="rounded border border-stone-500 p-3">
+                  <p class="text-xs text-gray-500">
+                    Optionally customize a copy for each platform. Later changes to the
+                    common post do not change customized copies.
+                  </p>
+                  <div
+                    v-for="platform in postPlatforms"
+                    :key="platform"
+                    class="rounded border border-stone-500 p-3"
+                  >
                     <label class="flex items-center gap-2 text-sm">
-                      <input type="checkbox" :checked="!!platformDrafts[platform]" :disabled="isSendPost"
-                        @change="togglePlatformDraft(platform, $event)" />
+                      <input
+                        type="checkbox"
+                        :checked="!!platformDrafts[platform]"
+                        :disabled="isSendPost"
+                        @change="togglePlatformDraft(platform, $event)"
+                      />
                       Customize {{ platformName(platform) }}
                     </label>
-                    <div v-for="(draft, index) in platformDrafts[platform] || []" :key="index" class="mt-3 space-y-2">
-                      <label class="block text-sm">{{ platformName(platform) }} content<span v-if="posts.length > 1"> for post {{ index + 1 }}</span>
-                        <textarea v-model="draft.postContent" :disabled="isSendPost" class="txt-box mt-1 w-full rounded border border-gray-300 bg-stone-200 p-2 text-gray-800" rows="4" />
+                    <div
+                      v-for="(draft, index) in platformDrafts[platform] || []"
+                      :key="index"
+                      class="mt-3 space-y-2"
+                    >
+                      <label class="block text-sm"
+                        >{{ platformName(platform) }} content<span
+                          v-if="posts.length > 1"
+                        >
+                          for post {{ index + 1 }}</span
+                        >
+                        <textarea
+                          v-model="draft.postContent"
+                          :disabled="isSendPost"
+                          class="txt-box mt-1 w-full rounded border border-gray-300 bg-stone-200 p-2 text-gray-800"
+                          rows="4"
+                        />
                       </label>
-                      <small>Character limit: {{ draft.postContent.length }} / {{ getMaxCharCount([platform]) }}</small>
-                      <div v-for="image in draft.images" :key="image.id" class="flex items-center gap-2">
-                        <video v-if="image.isVideo" :src="image.img" class="max-h-20 max-w-20" controls />
+                      <small
+                        >Character limit: {{ draft.postContent.length }} /
+                        {{ getMaxCharCount([platform]) }}</small
+                      >
+                      <div
+                        v-for="image in draft.images"
+                        :key="image.id"
+                        class="flex items-center gap-2"
+                      >
+                        <video
+                          v-if="image.isVideo"
+                          :src="image.img"
+                          class="max-h-20 max-w-20"
+                          controls
+                        />
                         <img v-else :src="image.img" alt="" class="max-h-20 max-w-20" />
-                        <button :disabled="isSendPost" class="text-sm underline" @click="deleteDraftImage(platform, index, image.id)">Remove</button>
+                        <button
+                          :disabled="isSendPost"
+                          class="text-sm underline"
+                          @click="deleteDraftImage(platform, index, image.id)"
+                        >
+                          Remove
+                        </button>
                       </div>
-                      <label class="block text-sm">Add image or video
-                        <input type="file" accept="image/*,video/*" :disabled="isSendPost || isFileUploading"
-                          class="block w-full text-sm" @change="addDraftFile(platform, index, $event)" />
+                      <label class="block text-sm"
+                        >Add image or video
+                        <input
+                          type="file"
+                          accept="image/*,video/*"
+                          :disabled="isSendPost || isFileUploading"
+                          class="block w-full text-sm"
+                          @change="addDraftFile(platform, index, $event)"
+                        />
                       </label>
                     </div>
                   </div>
@@ -164,8 +245,12 @@
                     class="flex flex-1 items-center justify-center gap-2 mr-1 bg-stone-600 border-0 py-2 px-2 focus:outline-none hover:bg-stone-700 rounded text-[0.8rem]"
                     @click="addToThread"
                   >
-                    <BtnSpinner v-if="isSendPost" class="w-4 shrink-0" /><AddIcon class="w-4 shrink-0" />
-                    <span>{{ posts.length > 1 ? "Add post to thread" : "Create thread" }}</span>
+                    <BtnSpinner v-if="isSendPost" class="w-4 shrink-0" /><AddIcon
+                      class="w-4 shrink-0"
+                    />
+                    <span>{{
+                      posts.length > 1 ? "Add post to thread" : "Create thread"
+                    }}</span>
                   </button>
                   <button
                     v-if="posts.length > 1"
@@ -208,10 +293,7 @@ import BtnSpinner from "icons/src/btnSpinner.vue";
 import Alert from "components/functional/alert.vue";
 import { useMainStore } from "@/store/main";
 import { stackAlertSuccess, stackAlertWarning } from "@/store/alert-store";
-import type {
-  TPlatform,
-  IReplyTo,
-} from "shared/src/types/web3-posting";
+import type { TPlatform, IReplyTo } from "shared/src/types/web3-posting";
 import ImageUploadIcon from "icons/src/imageUpload.vue";
 import {
   mediaUpload,
@@ -306,12 +388,27 @@ export default defineComponent({
     type DraftImage = typeof posts[number]["images"][number];
     type DraftPost = { postContent: string; images: DraftImage[] };
     const platformDrafts = reactive<Partial<Record<TPlatform, DraftPost[]>>>({});
-    const postingResults = ref<Array<{ platform: TPlatform; state: "pending" | "success" | "failed"; message?: string }>>([]);
-    const hasPartialResults = computed(() => postingResults.value.some((result) => result.state === "success")
-      && postingResults.value.some((result) => result.state === "failed"));
-    const platformName = (platform: TPlatform) => ({
-      x: "X", threads: "Threads", bsky: "Bluesky", mastodon: "Mastodon", farcaster: "Farcaster", lens: "Lens"
-    })[platform];
+    const postingResults = ref<
+      Array<{
+        platform: TPlatform;
+        state: "pending" | "success" | "failed";
+        message?: string;
+      }>
+    >([]);
+    const hasPartialResults = computed(
+      () =>
+        postingResults.value.some((result) => result.state === "success") &&
+        postingResults.value.some((result) => result.state === "failed")
+    );
+    const platformName = (platform: TPlatform) =>
+      ({
+        x: "X",
+        threads: "Threads",
+        bsky: "Bluesky",
+        mastodon: "Mastodon",
+        farcaster: "Farcaster",
+        lens: "Lens",
+      }[platform]);
 
     const postContentCharCount = reactive(posts.map((p) => p.postContent.length));
 
@@ -326,14 +423,16 @@ export default defineComponent({
         fileInput: null,
         postContent: "",
       });
-      for (const draft of Object.values(platformDrafts)) draft?.push({ postContent: "", images: [] });
+      for (const draft of Object.values(platformDrafts))
+        draft?.push({ postContent: "", images: [] });
       postContentCharCount.push(0);
     };
 
     const substractFromThread = () => {
       if (posts.length > 1) {
         posts.pop()?.images.forEach((image) => URL.revokeObjectURL(image.img));
-        for (const draft of Object.values(platformDrafts)) draft?.pop()?.images.forEach((image) => URL.revokeObjectURL(image.img));
+        for (const draft of Object.values(platformDrafts))
+          draft?.pop()?.images.forEach((image) => URL.revokeObjectURL(image.img));
         postContentCharCount.pop();
       }
     };
@@ -355,12 +454,15 @@ export default defineComponent({
       posts.splice(1);
       postContentCharCount.splice(0, postContentCharCount.length, 0);
       for (const platform of PLATFORMS) {
-        platformDrafts[platform]?.forEach((post) => post.images.forEach((image) => URL.revokeObjectURL(image.img)));
+        platformDrafts[platform]?.forEach((post) =>
+          post.images.forEach((image) => URL.revokeObjectURL(image.img))
+        );
         delete platformDrafts[platform];
       }
       postingResults.value = [];
       postError.value = "";
       store.openPostModalReply = null;
+      store.openPostShareLink = "";
       store.openPostPlatforms = PLATFORMS;
       openPostModal.value = false;
     };
@@ -441,7 +543,8 @@ export default defineComponent({
       if (!imageFile) return;
       isFileUploading.value = true;
       try {
-        if (imageFile.size > 100 * 1024 * 1024) throw new Error("Media must be 100 MB or smaller.");
+        if (imageFile.size > 100 * 1024 * 1024)
+          throw new Error("Media must be 100 MB or smaller.");
         const upload = await mediaUpload(store, postPlatforms.value, imageFile);
         posts[index].images.push({
           ...upload,
@@ -467,7 +570,9 @@ export default defineComponent({
 
     const togglePlatformDraft = (platform: TPlatform, event: Event) => {
       if (!(event.target as HTMLInputElement).checked) {
-        platformDrafts[platform]?.forEach((post) => post.images.forEach((image) => URL.revokeObjectURL(image.img)));
+        platformDrafts[platform]?.forEach((post) =>
+          post.images.forEach((image) => URL.revokeObjectURL(image.img))
+        );
         delete platformDrafts[platform];
         return;
       }
@@ -477,7 +582,8 @@ export default defineComponent({
           postContent: post.postContent,
           images: post.images.map((image) => {
             const file = image[platform];
-            if (!(file instanceof File)) throw new Error("Could not copy the selected media.");
+            if (!(file instanceof File))
+              throw new Error("Could not copy the selected media.");
             const img = URL.createObjectURL(file);
             created.push(img);
             return { ...image, img };
@@ -486,7 +592,9 @@ export default defineComponent({
       } catch (error) {
         created.forEach((url) => URL.revokeObjectURL(url));
         (event.target as HTMLInputElement).checked = false;
-        showError(error instanceof Error ? error.message : "Could not customize the post.");
+        showError(
+          error instanceof Error ? error.message : "Could not customize the post."
+        );
       }
     };
 
@@ -504,9 +612,15 @@ export default defineComponent({
       if (!file || !draft) return;
       isFileUploading.value = true;
       try {
-        if (file.size > 100 * 1024 * 1024) throw new Error("Media must be 100 MB or smaller.");
+        if (file.size > 100 * 1024 * 1024)
+          throw new Error("Media must be 100 MB or smaller.");
         const upload = await mediaUpload(store, [platform], file);
-        draft.images.push({ ...upload, img: URL.createObjectURL(file), id: Math.random().toString(36).substring(7), isVideo: file.type.startsWith("video/") });
+        draft.images.push({
+          ...upload,
+          img: URL.createObjectURL(file),
+          id: Math.random().toString(36).substring(7),
+          isVideo: file.type.startsWith("video/"),
+        });
         input.value = "";
       } catch (error) {
         showError(error instanceof Error ? error.message : "Unable to add image.");
@@ -530,51 +644,116 @@ export default defineComponent({
     const doSendPost = async () => {
       if (isSendPost.value || isFileUploading.value) return;
       const targets = hasPartialResults.value
-        ? postPlatforms.value.filter((platform) => postingResults.value.some((result) => result.platform === platform && result.state === "failed"))
+        ? postPlatforms.value.filter((platform) =>
+            postingResults.value.some(
+              (result) => result.platform === platform && result.state === "failed"
+            )
+          )
         : [...postPlatforms.value];
-      if (!targets.length) { showError("Select at least one platform to post."); return; }
+      if (!targets.length) {
+        showError("Select at least one platform to post.");
+        return;
+      }
       for (const platform of targets) {
         const limit = getMaxCharCount([platform]);
-        const invalid = (platformDrafts[platform] ?? posts).some((post) => !post.postContent.trim() || post.postContent.length > limit);
-        if (invalid) { showError(`${platformName(platform)} posts must contain between 1 and ${limit} characters.`); return; }
+        const invalid = (platformDrafts[platform] ?? posts).some(
+          (post) => !post.postContent.trim() || post.postContent.length > limit
+        );
+        if (invalid) {
+          showError(
+            `${platformName(
+              platform
+            )} posts must contain between 1 and ${limit} characters.`
+          );
+          return;
+        }
       }
       const previous = hasPartialResults.value;
       postingResults.value = previous
-        ? postingResults.value.map((result) => targets.includes(result.platform) ? { platform: result.platform, state: "pending" } : result)
+        ? postingResults.value.map((result) =>
+            targets.includes(result.platform)
+              ? { platform: result.platform, state: "pending" }
+              : result
+          )
         : targets.map((platform) => ({ platform, state: "pending" }));
       isSendPost.value = true;
       try {
-        await Promise.all(targets.map(async (platform) => {
-          let message = "";
-          const draft = platformDrafts[platform] ?? posts;
-          const replyTo: IReplyTo | undefined = localReplyTo.value ?? undefined;
-          try {
-            const busy = ref(false);
-            const result = draft.length > 1
-              ? await sendThread({
-                  store, isSendPost: busy, replyTo,
-                  posts: draft.map((post) => ({ postContent: post.postContent, media: post.images, maxCharCount: getMaxCharCount([platform]), postPlatforms: [platform] })),
-                  showError: (error) => { message = error; },
-                  stackAlertWarning: (warning) => { message = warning; },
-                })
-              : await sendPost({
-                  store, isSendPost: busy, replyTo, postContent: draft[0]!.postContent, media: draft[0]!.images,
-                  maxCharCount: getMaxCharCount([platform]), postPlatforms: [platform],
-                  showError: (error) => { message = error; },
-                  stackAlertWarning: (warning) => { message = warning; },
-                });
-            const ok = !!result && !(draft.length > 1 && message);
-            const position = postingResults.value.findIndex((entry) => entry.platform === platform);
-            postingResults.value[position] = { platform, state: ok ? "success" : "failed", message: message || (ok ? undefined : "Posting failed.") };
-            if (ok) stackAlertSuccess(`Post succeeded on ${platformName(platform)}.${message ? ` ${message}` : ""}`);
-            else stackAlertWarning(`Post failed on ${platformName(platform)}: ${message || "Posting failed."}`);
-          } catch (error) {
-            message = error instanceof Error ? error.message : "Posting failed.";
-            const position = postingResults.value.findIndex((entry) => entry.platform === platform);
-            postingResults.value[position] = { platform, state: "failed", message: `Could not confirm the result. Check the platform before retrying. ${message}` };
-            stackAlertWarning(`Post failed on ${platformName(platform)}: ${message}`);
-          }
-        }));
+        await Promise.all(
+          targets.map(async (platform) => {
+            let message = "";
+            const draft = platformDrafts[platform] ?? posts;
+            const replyTo: IReplyTo | undefined = localReplyTo.value ?? undefined;
+            try {
+              const busy = ref(false);
+              const result =
+                draft.length > 1
+                  ? await sendThread({
+                      store,
+                      isSendPost: busy,
+                      replyTo,
+                      posts: draft.map((post) => ({
+                        postContent: post.postContent,
+                        media: post.images,
+                        maxCharCount: getMaxCharCount([platform]),
+                        postPlatforms: [platform],
+                      })),
+                      showError: (error) => {
+                        message = error;
+                      },
+                      stackAlertWarning: (warning) => {
+                        message = warning;
+                      },
+                    })
+                  : await sendPost({
+                      store,
+                      isSendPost: busy,
+                      replyTo,
+                      postContent: draft[0]!.postContent,
+                      media: draft[0]!.images,
+                      maxCharCount: getMaxCharCount([platform]),
+                      postPlatforms: [platform],
+                      showError: (error) => {
+                        message = error;
+                      },
+                      stackAlertWarning: (warning) => {
+                        message = warning;
+                      },
+                    });
+              const ok = !!result && !(draft.length > 1 && message);
+              const position = postingResults.value.findIndex(
+                (entry) => entry.platform === platform
+              );
+              postingResults.value[position] = {
+                platform,
+                state: ok ? "success" : "failed",
+                message: message || (ok ? undefined : "Posting failed."),
+              };
+              if (ok)
+                stackAlertSuccess(
+                  `Post succeeded on ${platformName(platform)}.${
+                    message ? ` ${message}` : ""
+                  }`
+                );
+              else
+                stackAlertWarning(
+                  `Post failed on ${platformName(platform)}: ${
+                    message || "Posting failed."
+                  }`
+                );
+            } catch (error) {
+              message = error instanceof Error ? error.message : "Posting failed.";
+              const position = postingResults.value.findIndex(
+                (entry) => entry.platform === platform
+              );
+              postingResults.value[position] = {
+                platform,
+                state: "failed",
+                message: `Could not confirm the result. Check the platform before retrying. ${message}`,
+              };
+              stackAlertWarning(`Post failed on ${platformName(platform)}: ${message}`);
+            }
+          })
+        );
       } finally {
         isSendPost.value = false;
       }
@@ -598,7 +777,8 @@ export default defineComponent({
       }
       if (mobilePreferences.rememberPlatforms.value) {
         mobilePreferences.saveSelection(postPlatforms.value);
-        if (mobilePreferences.preferenceError.value) showError(mobilePreferences.preferenceError.value);
+        if (mobilePreferences.preferenceError.value)
+          showError(mobilePreferences.preferenceError.value);
       }
     };
 
@@ -643,18 +823,33 @@ export default defineComponent({
   --checkbox-background-checked: var(--ion-color-primary);
   --checkmark-color: var(--ion-color-primary-contrast);
 }
-.platform-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-.platform-grid ion-checkbox { width: 100%; }
+.platform-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.platform-grid ion-checkbox {
+  width: 100%;
+}
 
 .composer-card {
   background: var(--ion-card-background, var(--ion-color-step-50));
   color: var(--ion-text-color);
 }
-.composer-help { color: var(--ion-color-step-700); }
-.composer-help summary { cursor: pointer; margin-bottom: 0.4rem; }
-.cross-post .text-gray-500 { color: var(--ion-color-step-700); }
+.composer-help {
+  color: var(--ion-color-step-700);
+}
+.composer-help summary {
+  cursor: pointer;
+  margin-bottom: 0.4rem;
+}
+.cross-post .text-gray-500 {
+  color: var(--ion-color-step-700);
+}
 .cross-post button.bg-stone-600,
-.cross-post button.bg-rose-700 { color: #fff; }
+.cross-post button.bg-rose-700 {
+  color: #fff;
+}
 [contenteditable="true"]:empty:before {
   content: attr(placeholder);
   pointer-events: none;

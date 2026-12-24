@@ -547,7 +547,7 @@ const shortAddress = (address?: string) =>
                 <a href="https://farcaster.xyz/~/debug/admin-token" target="_blank"
                   >this page</a
                 >
-                while you're logged in farcaster.
+                while you're logged into Farcaster.
               </p>
 
               <form class="mt-4 space-y-3" @submit.prevent="connectFarcaster(false)">
