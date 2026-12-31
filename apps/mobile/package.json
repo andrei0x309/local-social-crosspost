@@ -28,6 +28,7 @@
     "@ionic/vue": "^9.1.0",
     "@ionic/vue-router": "^9.1.0",
     "buffer": "^5.7.1",
+    "canvas": "^4.0.0-rc5",
     "capacitor-secure-storage-plugin": "0.15.0",
     "components": "*",
     "icons": "*",
@@ -58,7 +59,8 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "vite": "^8.4.2",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.1",
+    "appshots": "^1.2.1"
   },
   "browser": {
     "stream": false
