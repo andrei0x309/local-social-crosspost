@@ -1,7 +1,7 @@
-import { ref } from 'vue'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { TPlatform } from 'shared/src/types/web3-posting'
 import { LOCAL_POSTING_PLATFORMS } from 'shared/src/utils/requests/bsky'
+import { ref } from 'vue'
 
 type Theme = 'system' | 'light' | 'dark'
 const key = 'localcrosspost.mobile-preferences'
@@ -9,9 +9,11 @@ const theme = ref<Theme>('system')
 const rememberPlatforms = ref(false)
 const selectedPlatforms = ref<TPlatform[]>([...LOCAL_POSTING_PLATFORMS])
 const preferenceError = ref('')
+const importUrl = ref('')
+const importUsername = ref('')
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 const systemBars = registerPlugin<{
-  setTheme(options: { dark: boolean }): Promise<void>
+  setTheme (options: { dark: boolean }): Promise<void>
 }>('SystemBars')
 
 const applyTheme = () => {
@@ -33,6 +35,8 @@ try {
     theme?: unknown
     rememberPlatforms?: unknown
     selectedPlatforms?: unknown
+    importUrl?: unknown
+    importUsername?: unknown
   }
   if (
     saved.theme === 'light' ||
@@ -47,6 +51,8 @@ try {
         LOCAL_POSTING_PLATFORMS.includes(platform),
     )
   }
+  if (typeof saved.importUrl === 'string') importUrl.value = saved.importUrl
+  if (typeof saved.importUsername === 'string') importUsername.value = saved.importUsername
 } catch {
   preferenceError.value = 'Could not read settings on this device.'
 }
@@ -61,6 +67,8 @@ const save = () => {
         theme: theme.value,
         rememberPlatforms: rememberPlatforms.value,
         selectedPlatforms: selectedPlatforms.value,
+        importUrl: importUrl.value,
+        importUsername: importUsername.value,
       }),
     )
     preferenceError.value = ''
@@ -74,17 +82,22 @@ export const mobilePreferences = {
   rememberPlatforms,
   selectedPlatforms,
   preferenceError,
-  setTheme(value: Theme) {
+  setTheme (value: Theme) {
     theme.value = value
     applyTheme()
     save()
   },
-  setRememberPlatforms(value: boolean) {
+  setRememberPlatforms (value: boolean) {
     rememberPlatforms.value = value
     save()
   },
-  saveSelection(value: TPlatform[]) {
+  saveSelection (value: TPlatform[]) {
     selectedPlatforms.value = [...value]
+    save()
+  },
+  saveImportDetails (url: string, username: string) {
+    importUrl.value = url.trim()
+    importUsername.value = username.trim()
     save()
   },
 }

@@ -1078,6 +1078,7 @@ const importConnections = async () => {
   importBusy.value = true;
   try {
     const count = await importSelfhostConnections(importUrl.value, importUsername.value, importPassword.value);
+    mobilePreferences.saveImportDetails(importUrl.value, importUsername.value);
     connectionsReady.value = false;
     await loadConnections();
     showToast(connectionLoadError.value
