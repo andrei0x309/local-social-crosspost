@@ -1,19 +1,22 @@
 //@ts-nocheck
+import { unlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { $ } from 'bun'
 
 // ==========================================
 // 1. CONFIGURATION VARIABLES
 // ==========================================
 const CONFIG = {
-  buildGradlePath: './app/build.gradle',
-  releaseApkPath: './app/build/outputs/apk/release/app-release.apk',
+  buildGradlePath: './android/app/build.gradle',
+  releaseApkPath: './android/app/build/outputs/apk/release/app-release.apk',
   changelogPath: './CHANGELOG.md',
 }
 
 // ==========================================
 // 2. RELEASE FLOW
 // ==========================================
-async function main() {
+async function main () {
   // Verify APK exists
   if (!(await Bun.file(CONFIG.releaseApkPath).exists())) {
     throw new Error(`APK not found at: ${CONFIG.releaseApkPath}`)
@@ -40,13 +43,21 @@ async function main() {
 
   // sections[0] is "# Changelog", sections[1] is the latest entry title + all its content
   const notes = `## ${sections[1].trim()}`
+  const title = `Release ${version}`
 
   console.log(`🚀 Publishing ${tag} via GitHub CLI...`)
   console.log(
     `\n--- Release Notes Preview ---\n${notes}\n-----------------------------\n`,
   )
 
-  await $`gh release create ${tag} ${CONFIG.releaseApkPath} --title "Release ${version}" --notes ${notes} --generate-notes`
+  const notesFilePath = join(tmpdir(), `release-notes-${tag}.md`)
+  await Bun.write(notesFilePath, notes)
+
+  try {
+    await $`gh release create ${tag} ${CONFIG.releaseApkPath} --title ${title} --notes-file ${notesFilePath} --generate-notes`
+  } finally {
+    await unlink(notesFilePath).catch(() => { })
+  }
 
   console.log('🎉 Done!')
 }
