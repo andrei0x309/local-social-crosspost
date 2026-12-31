@@ -1,8 +1,8 @@
 import { createError } from 'h3'
-import type { ConnectionRow } from '../repository'
 import { openSecret, sealSecret } from '../crypto'
-import { saveConnection } from '../repository'
 import type { UploadedMedia } from '../media'
+import type { ConnectionRow } from '../repository'
+import { saveConnection } from '../repository'
 
 const SERVICE_URL = 'https://bsky.social'
 
@@ -10,6 +10,7 @@ class BlueskyApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message)
   }
@@ -33,16 +34,18 @@ const providerRequest = async (path: string, init: RequestInit = {}) => {
   const response = await fetch(`${SERVICE_URL}/xrpc/${path}`, init)
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`.trim()
+    let code: string | undefined
     try {
       const body = (await response.json()) as {
         message?: string
         error?: string
       }
+      code = body.error
       message = body.message || body.error || message
     } catch {
       // Some AT Protocol errors are not returned as JSON.
     }
-    throw new BlueskyApiError(message, response.status)
+    throw new BlueskyApiError(message, response.status, code)
   }
   return response
 }
@@ -162,6 +165,7 @@ export const postBluesky = async (
   }
 
   const authenticatedRequest = async (path: string, init: RequestInit) => {
+
     const send = () =>
       providerRequest(path, {
         ...init,
@@ -170,10 +174,15 @@ export const postBluesky = async (
           Authorization: `Bearer ${session.accessJwt}`,
         },
       })
+
+    const isExpired = (error: unknown): error is BlueskyApiError =>
+      error instanceof BlueskyApiError &&
+      (error.status === 401 || error.code === 'ExpiredToken')
+
     try {
       return await send()
     } catch (error) {
-      if (!(error instanceof BlueskyApiError) || error.status !== 401) {
+      if (!isExpired(error)) {
         if (error instanceof BlueskyApiError) {
           throw createError({
             statusCode: 502,
