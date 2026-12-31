@@ -8,9 +8,6 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     hostname: 'localhost',
   },
-  android: {
-    adjustMarginsForEdgeToEdge: 'auto',
-  },
   plugins: {
     SplashScreen: {
       launchShowDuration: 8000,

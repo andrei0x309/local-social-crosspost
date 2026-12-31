@@ -1,4 +1,3 @@
-
 <div align="center">
   <img src="apps/mobile/resources/android/icon_512_v2.png" alt="LocalCrosspost logo" width="120" />
   <h1>LocalCrosspost</h1>
@@ -15,14 +14,14 @@ LocalCrosspost is the successor to **[Yup Live](https://github.com/andrei0x309/y
 
 ## Supported Platforms
 
-| Platform | Connection Method | Media Support | Threads |
-| :--- | :--- | :--- | :--- |
-| **Bluesky** | App Password | Up to 4 images (max 1 MB each) | Yes |
-| **Lens** | EVM Wallet (Signless enabled) | Up to 10 images | Yes |
-| **X (Twitter)** | Buffer API Key | Images (10 MB), GIFs (15 MB), Videos (100 MB), PDFs | Yes (via Buffer) |
-| **Threads** | Official Threads API *or* Buffer API | Official API: JPEG/PNG (8 MB), MP4/MOV (100 MB) via S3 storage<br>Buffer: Same as X | No |
-| **Mastodon** | Access Token or OAuth Code Flow | Up to 4 images, videos, or audio files (max 40 MB on Android) | No |
-| **Farcaster** | API Token or FID Wallet Signature | Up to 2 images (10 MB) or videos (5 MB) | No |
+| Platform        | Connection Method                    | Media Support                                                                       | Threads          |
+| :-------------- | :----------------------------------- | :---------------------------------------------------------------------------------- | :--------------- |
+| **Bluesky**     | App Password                         | Up to 4 images (max 1 MB each)                                                      | Yes              |
+| **Lens**        | EVM Wallet (Signless enabled)        | Up to 10 images                                                                     | Yes              |
+| **X (Twitter)** | Buffer API Key                       | Images (10 MB), GIFs (15 MB), Videos (100 MB), PDFs                                 | Yes (via Buffer) |
+| **Threads**     | Official Threads API _or_ Buffer API | Official API: JPEG/PNG (8 MB), MP4/MOV (100 MB) via S3 storage<br>Buffer: Same as X | No               |
+| **Mastodon**    | Access Token or OAuth Code Flow      | Up to 4 images, videos, or audio files (max 40 MB on Android)                       | No               |
+| **Farcaster**   | API Token or FID Wallet Signature    | Up to 2 images (10 MB) or videos (5 MB)                                             | No               |
 
 ## Features
 
@@ -58,7 +57,7 @@ To use PostgreSQL (e.g., Supabase or Neon) instead of local SQLite, copy `apps/s
 
 - `DATABASE_URL`: Your PostgreSQL connection string.
 - `APP_ENCRYPTION_KEY`: A 32-byte key encoded as 64 hex characters or 44-character base64 (required for PostgreSQL).
-- `CREDENTIAL_REFRESH_SECRET` *(Optional)*: A 32–512 character secret used to trigger scheduled background token refreshes for Lens and Threads.
+- `CREDENTIAL_REFRESH_SECRET` _(Optional)_: A 32–512 character secret used to trigger scheduled background token refreshes for Lens and Threads.
 
 ---
 
@@ -66,7 +65,7 @@ To use PostgreSQL (e.g., Supabase or Neon) instead of local SQLite, copy `apps/s
 
 Building the Android APK requires **Android SDK 37** and **Java 21**.
 
-1. *(Optional)* To enable Lens WalletConnect logins on devices without an injected wallet, copy `apps/mobile/.env.example` to `apps/mobile/.env` and set `VITE_WALLETCONNECT_PROJECT_ID`.
+1. _(Optional)_ To enable Lens WalletConnect logins on devices without an injected wallet, copy `apps/mobile/.env.example` to `apps/mobile/.env` and set `VITE_WALLETCONNECT_PROJECT_ID`.
 2. Build the web assets, sync Capacitor, and assemble the debug APK:
 
 ```bash

@@ -10,8 +10,8 @@ When you deploy or use the self-hosted web app, all account and provider data is
 
 - **Account Authentication:** User passwords are stored as salted `scrypt` hashes. Login sessions use opaque tokens stored as SHA-256 hashes in the database and delivered via `HttpOnly` cookies. Personal API tokens are also stored only as SHA-256 hashes.
 - **Provider Credentials:** Bluesky app passwords and session tokens, Lens access and refresh tokens, Buffer API keys, official Threads access tokens, Mastodon access tokens, Farcaster tokens, and S3-compatible storage keys are encrypted at rest using **AES-256-GCM**.
-  - *SQLite deployments* automatically generate and store an encryption key in the configured data directory.
-  - *PostgreSQL deployments* require the operator to provide `APP_ENCRYPTION_KEY`.
+  - _SQLite deployments_ automatically generate and store an encryption key in the configured data directory.
+  - _PostgreSQL deployments_ require the operator to provide `APP_ENCRYPTION_KEY`.
 - **Access & User Isolation:** Provider connections and cached channel metadata are isolated per user account. Public registration closes automatically after the initial administrator account is created.
 - **Wallet Connections:** Lens and Farcaster wallet logins use your connected EVM wallet to sign authentication challenges. Wallet private keys never leave your wallet and are never transmitted to or stored by LocalCrosspost.
 

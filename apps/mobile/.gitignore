@@ -62,3 +62,7 @@ npm-debug.log*
 !/android/.idea/misc.xml
 !/android/.idea/.gitignore
 !/android/.idea/.name
+
+# Maestro screenshots output directory
+/screenshots
+

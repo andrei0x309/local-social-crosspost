@@ -60,7 +60,7 @@ const connectedProfileUrl = (
 ) => {
   const metadata = connectionFor(platform)?.metadata;
   if (!metadata) return undefined;
-  if (platform === "bsky") return profileUrl("bsky", metadata.did || metadata.handle);
+  if (platform === "bsky") return profileUrl("bsky", metadata.handle || metadata.did);
   if (platform === "lens") return profileUrl("lens", metadata.accountHandle);
   if (
     platform === "mastodon" &&

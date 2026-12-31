@@ -1,0 +1,45 @@
+appId: gf.info.yup
+---
+# --- DARK MODE (4 screenshots) ---
+- setDarkMode: enabled
+- launchApp
+- extendedWaitUntil:
+    visible: "Cross-post from your device"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: "01_crosspost_dark"
+
+- tapOn: "Connections"
+- extendedWaitUntil:
+    visible: "Mastodon"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "02_connections_dark"
+
+- tapOn: "Cross-post"
+- extendedWaitUntil:
+    visible: "CREATE POST"
+    timeout: 5000
+- tapOn: "CREATE POST"
+- extendedWaitUntil:
+    visible: "Post to"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "03_composer_dark"
+
+- tapOn: "CANCEL"
+- tapOn: "Import"
+- extendedWaitUntil:
+    visible: "Import from self-hosted"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "04_import_dark"
+
+# --- LIGHT MODE (1 screenshot) ---
+- setDarkMode: disabled
+- tapOn: "Connections"
+- extendedWaitUntil:
+    visible: "Mastodon"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "05_connections_light"

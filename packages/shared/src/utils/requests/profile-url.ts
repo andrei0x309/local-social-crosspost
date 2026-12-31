@@ -9,7 +9,7 @@ export const profileUrl = (
   switch (platform) {
     case 'bsky':
       return /^[a-z0-9.:-]+$/i.test(name)
-        ? `https://bsky.app/profile/${encodeURIComponent(name)}`
+        ? `https://bsky.app/profile/${name.startsWith('did:') ? name : encodeURIComponent(name)}`
         : undefined
     case 'lens': {
       const handle = name.replace(/^lens\//i, '').replace(/\.lens$/i, '')
