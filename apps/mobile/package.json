@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "changelog": "bun run scripts/ts/generate-changelog.ts",
     "lint": "eslint --ext .ts,.vue --ignore-path .gitignore --fix src&&prettier . -w -u",
     "build": "vue-tsc --noEmit && vite build",
     "android": "ionic cap run android -l --external",

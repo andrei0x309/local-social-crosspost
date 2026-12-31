@@ -1,0 +1,50 @@
+# Changelog
+
+## v2.0.1 (build 70) - 2026-12-31
+
+- chore: enhance Bluesky API error handling with error code propagation
+- chore: use newer canvas pkg
+- chore: update version code and name to 2.0.1
+- chore: add import details saving to mobile preferences
+- chore: update workflows, improve formatting settings, and enhance privacy policy details
+- chore: enhance token deletion handler with ID validation and error handling
+- chore: add delete connection handlers for bsky, buffer, storage, and threads platforms
+- chore: add scripts for generating and framing Play Store screenshots
+- chore: improve link security by adding rel attribute to external link
+- chore: update HTML structure and improve readability in various components
+- chore: remove more unneeded files
+- chore: remove unused polyfill
+- chore: unused icon
+- chore: remove legacy Yup profile tabs
+- chore: remove Legacy Yup Token Emissions Data
+- fix: set android:usesCleartextTraffic to false for enhanced security
+- refactor: remove deprecated `window.setStatusBarColor()`
+- feat: take off the UI thread the farcaster upload video task
+- fix: ensure API_PREFIX is set in refresh-credentials workflow
+- fix: update API endpoint and authorization method in refresh-credentials workflow
+- refactor: update ConnectionsPanel.vue for improved structure and readability
+- feat: update Android icons by removing old icon and adding new 512x512 version
+- fix: clean up XML formatting in AndroidManifest.xml
+- feat: enhance character limit handling and improve media file management in ComposePanel
+- feat: update android resource generation scripts for improved asset handling
+- feat: add 'mastodon' to supported platforms in delete connection handler
+- docs: update README for clarity and detail on application features and setup
+- chore: add initial architecture documentation
+- chore: revise Child Safety Standards Policy for clarity and compliance with Google Play guidelines
+- chore: update Privacy Policy for clarity and detail on data handling practices
+- feat: add workflow to refresh social credentials every 6 hours
+- chore: update Nuxt config to use node-server preset and remove Cloudflare settings
+- chore: update .gitignore and modify Nuxt config for Cloudflare deployment
+- chore: disable current workflows
+- Refactor web3 API request functions for improved readability and consistency
+- migrate: wip step 10
+- migrate: wip step - 9
+- migrate: wip step - 8
+- migrate: wip step - 7
+- migrate: wip step - 6
+- migrate: wip step - 5
+- chore: migrate wip - 4
+- chore: migrate wip - 3
+- chore: migrate wip - 2
+- chore: migrate wip - 1
+- chore: commit for app removal in late Sept
